@@ -388,8 +388,8 @@ certificate for `mqtt.meshfiredetection.org`, open `8883/tcp`, move gateways to
   one exists. See #20.
 - **Channel key on nodes:** the public firmware never contains the key; the
   website's Firmware page writes it to a node over USB from `GET /v1/me/joining`,
-  for signed-in members only. Not yet deployed: production has no
-  `FIRMWARE_DIR` or `FIRMWARE_BUILD`.
+  for signed-in members only. Production publishes 2.7.26.be90257 from
+  `/var/lib/mesh-backend/firmware` since December 4, 2026.
 - **Gateway transport:** a RAK13102 Notecard routes through Blues Notehub and
   cannot reach Mosquitto directly; no packets arrive over MQTT until a gateway
   can connect to port `1884`.
