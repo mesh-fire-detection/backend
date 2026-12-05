@@ -163,7 +163,7 @@ export const nodes = sqliteTable('nodes', {
     /** Meshtastic's `MyNodeInfo.device_id`: survives a reflash, unlike the node number. */
     hardwareId: text().unique(),
     name: text().notNull(),
-    type: text({ enum: ['base', 'cellular', 'sensor', 'vision'] }),
+    type: text({ enum: ['base', 'cellular', 'sensor', 'vision', 'wifi'] }),
     longitude: real(),
     latitude: real(),
     exactPosition: integer({ mode: 'boolean' }).notNull().default(false),

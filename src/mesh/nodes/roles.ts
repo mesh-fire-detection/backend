@@ -55,9 +55,10 @@ export function shownType(
     return notecardGateways.has(row.id) ? 'cellular' : row.type
 }
 
-/** The roles its people chose, for a node nothing has been seen from. */
+/** The roles its people chose, for a node nothing has been seen from. Cellular and Wi-Fi nodes are gateways. */
 function chosenRoles(type: NodeRow['type']): NodeRole[] {
-    return type === null ? [] : [type === 'cellular' ? 'gateway' : type]
+    if (type === null) return []
+    return [type === 'cellular' || type === 'wifi' ? 'gateway' : type]
 }
 
 /**

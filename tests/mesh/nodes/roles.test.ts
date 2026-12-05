@@ -72,6 +72,14 @@ describe('node roles', () => {
         expect(roles(h, 'cel-01')).toEqual(['gateway'])
         expect(roles(h, 'sen-01')).toEqual(['sensor'])
     })
+
+    it('make a chosen Wi-Fi node a gateway until something else is seen', () => {
+        const h = createHarness()
+        seedMesh(h)
+        h.services.nodes.update('sen-02', { type: 'wifi' }, ADMIN)
+        expect(roles(h, 'sen-02')).toEqual(['gateway'])
+        expect(h.services.nodes.get('sen-02', ADMIN).type).toBe('wifi')
+    })
 })
 
 describe('node connections', () => {
