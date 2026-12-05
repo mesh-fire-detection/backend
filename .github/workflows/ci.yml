@@ -50,8 +50,8 @@ jobs:
               uses: actions/checkout@v4
               with:
                   repository: mesh-fire-detection/web
-                  # web@04ce4eb, 2026-11-18
-                  ref: 04ce4eb6d979c110ccc86e55724092a6dfdf79a9
+                  # web@34bead1, 2026-12-04
+                  ref: 34bead1413d296e1ce25c4433663f6214e4b5dd4
                   path: web
                   persist-credentials: false
             - if: matrix.os == 'ubuntu-latest'

@@ -23,7 +23,14 @@ const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, rootDir, {
     paths: { '@core/*': [path.join(webDir, 'src/core/*.ts')] },
 })
 const program = ts.createProgram([...files, webGlobals], parsed.options)
-const diagnostics = [...parsed.errors, ...ts.getPreEmitDiagnostics(program)]
+// Only the contract files must compile cleanly. What they reach through type
+// imports, such as the website's Web Bluetooth and Vite code, needs typings the
+// backend does not install, and does not shape MeshNode or MeshLink.
+const diagnostics = [
+    ...parsed.errors,
+    ...program.getGlobalDiagnostics(),
+    ...files.flatMap((file) => ts.getPreEmitDiagnostics(program, program.getSourceFile(file))),
+]
 assert.equal(
     diagnostics.length,
     0,
