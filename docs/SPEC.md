@@ -435,6 +435,15 @@ can both be true:
   (under 2.6 V) or `unknown`. On 101 the percentage is estimated from voltage.
 - **Charging** when not plugged in and the voltage rose 0.03 V or more over at
   least half an hour: USB the board cannot see, or solar.
+- **Trend** (`trendPctPerHour`): how fast the charge moves, in percent an hour,
+  rising or falling. It is the slope of a least-squares line through the charge
+  estimated from each voltage of the last hour, so one noisy reading does not
+  swing it. Null with fewer than three readings, under half an hour of them, or
+  while plugged in, where a charger holds the voltage still.
+- **Via**: whether the latest reading came over the mesh or from a browser
+  connected to the node by USB or Bluetooth. A browser reading does not make a
+  node heard, so an offline node can carry a newer battery level than its last
+  heard time.
 
 Thresholds live in config (`STATUS_LATE_MIN`, `STATUS_OFFLINE_MIN`,
 `LOW_BATTERY_PCT`). A low battery alert clears only once the battery is 5

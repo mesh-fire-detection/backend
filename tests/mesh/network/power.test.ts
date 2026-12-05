@@ -8,10 +8,11 @@ const MINUTE = 60_000
 function input(
     batteryPct: number | null,
     voltage: number | null,
-    volts: readonly number[] = []
+    volts: readonly number[] = [],
+    via: 'mesh' | 'browser' = 'mesh'
 ): PowerInput {
     return {
-        latest: { batteryPct, voltage, at: AT },
+        latest: { batteryPct, voltage, at: AT, via },
         // Ten minutes apart, ending at AT.
         volts: volts.map((value, index) => ({
             voltage: value,
@@ -25,9 +26,11 @@ describe('powerOf', () => {
         expect(powerOf(input(64, 3.85), null, 20)).toEqual({
             pluggedIn: false,
             charging: false,
+            trendPctPerHour: null,
             batteryPct: 64,
             battery: 'ok',
             at: AT.toISOString(),
+            via: 'mesh',
         })
     })
 
@@ -76,6 +79,28 @@ describe('powerOf', () => {
         expect(powerOf(input(61, 3.8, [3.8, 3.8, 3.8, 3.8]), null, 20)?.charging).toBe(false)
         // Plugged in already says it.
         expect(powerOf(input(101, 4.1, [3.9, 3.95, 4, 4.1]), null, 20)?.charging).toBe(false)
+    })
+
+    it('gives the charge trend in percent an hour, rising or falling', () => {
+        // 3.72 V is 50 %, 3.8 V is 60 %: ten points over half an hour is 20 % an hour.
+        expect(
+            powerOf(input(60, 3.8, [3.72, 3.7467, 3.7733, 3.8]), null, 20)?.trendPctPerHour
+        ).toBeCloseTo(20, 0)
+        expect(
+            powerOf(input(50, 3.72, [3.8, 3.7733, 3.7467, 3.72]), null, 20)?.trendPctPerHour
+        ).toBeCloseTo(-20, 0)
+    })
+
+    it('says no trend over too short a time, or while plugged in', () => {
+        expect(powerOf(input(60, 3.8, [3.72, 3.8]), null, 20)?.trendPctPerHour).toBeNull()
+        expect(
+            powerOf(input(101, 4.25, [4.1, 4.2, 4.25, 4.25]), null, 20)?.trendPctPerHour
+        ).toBeNull()
+    })
+
+    it('says where the latest reading came from', () => {
+        expect(powerOf(input(null, 3.9, [], 'browser'), null, 20)?.via).toBe('browser')
+        expect(powerOf(undefined, 'mains', 20)?.via).toBeNull()
     })
 
     it('knows a mains node with no report, and nothing else', () => {

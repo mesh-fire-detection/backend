@@ -15,13 +15,15 @@ export function createNetworkRepo(db: Db) {
          */
         powerInputs(since: Date): Map<string, PowerInput> {
             const samples = sql`
-                SELECT node_id AS nodeId, recorded_at AS at, battery_pct AS batteryPct, voltage
+                SELECT node_id AS nodeId, recorded_at AS at, battery_pct AS batteryPct, voltage,
+                    'mesh' AS via
                 FROM device_metrics
                 WHERE live_eligible = 1 AND (battery_pct IS NOT NULL OR voltage IS NOT NULL)
                 UNION ALL
                 SELECT node_id, recorded_at,
                     MAX(CASE WHEN metric = 'deviceMetrics.batteryLevel' THEN value END),
-                    MAX(CASE WHEN metric = 'deviceMetrics.voltage' THEN value END)
+                    MAX(CASE WHEN metric = 'deviceMetrics.voltage' THEN value END),
+                    'browser'
                 FROM readings
                 WHERE source = 'browser'
                   AND metric IN ('deviceMetrics.batteryLevel', 'deviceMetrics.voltage')
@@ -32,15 +34,16 @@ export function createNetworkRepo(db: Db) {
                 at: number
                 batteryPct: number | null
                 voltage: number | null
+                via: 'mesh' | 'browser'
             }
             const latest = db.all<Row>(sql`
-                SELECT nodeId, at, batteryPct, voltage FROM (
+                SELECT nodeId, at, batteryPct, voltage, via FROM (
                     SELECT *, ROW_NUMBER() OVER (PARTITION BY nodeId ORDER BY at DESC) AS rank
                     FROM (${samples})
                 ) WHERE rank = 1
             `)
             const recent = db.all<Row>(sql`
-                SELECT nodeId, at, batteryPct, voltage FROM (${samples})
+                SELECT nodeId, at, batteryPct, voltage, via FROM (${samples})
                 WHERE at >= ${since.getTime()} AND voltage IS NOT NULL
                 ORDER BY at
             `)
@@ -60,6 +63,7 @@ export function createNetworkRepo(db: Db) {
                             batteryPct: row.batteryPct,
                             voltage: row.voltage,
                             at: new Date(row.at),
+                            via: row.via,
                         },
                         volts: volts.get(row.nodeId) ?? [],
                     },

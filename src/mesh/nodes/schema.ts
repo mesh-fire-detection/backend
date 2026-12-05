@@ -104,9 +104,13 @@ export const NodeStatusSchema = z.enum(['online', 'late', 'offline'])
 const PowerSchema = z.object({
     pluggedIn: z.boolean(),
     charging: z.boolean(),
+    /** Percent an hour over the last hour, rising or falling; null when unknown or plugged in. */
+    trendPctPerHour: z.number().nullable(),
     batteryPct: z.number().nullable(),
     battery: z.enum(['ok', 'low', 'none', 'unknown']),
     at: IsoTimestampSchema.nullable(),
+    /** Where the latest reading came from: the mesh, or a browser connected to the node. */
+    via: z.enum(['mesh', 'browser']).nullable(),
 })
 export type Power = z.infer<typeof PowerSchema>
 
