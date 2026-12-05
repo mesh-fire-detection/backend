@@ -8,7 +8,16 @@ export const NodeIdSchema = z
     .max(32)
     .regex(/^[\da-z]+(?:-[\da-z]+)*$/, 'lowercase letters, digits and single hyphens, e.g. cel-01')
 
-export const NodeTypeSchema = z.enum(['base', 'cellular', 'sensor', 'vision', 'wifi'])
+export const NodeTypeSchema = z.enum([
+    'base',
+    'cellular',
+    'orbital',
+    'satellite',
+    'sensor',
+    'test',
+    'vision',
+    'wifi',
+])
 
 /** `[longitude, latitude]`, matching the website's MeshNode. */
 export const PositionSchema = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])

@@ -55,9 +55,24 @@ export function shownType(
     return notecardGateways.has(row.id) ? 'cellular' : row.type
 }
 
-/** The roles its people chose, for a node nothing has been seen from. Cellular and Wi-Fi nodes are gateways. */
+/**
+ * The roles its people chose, for a node nothing has been seen from. Anything
+ * that reaches the internet is a gateway; an orbital node relays between ground
+ * nodes, like a base; a test node does nothing for the network.
+ */
+const CHOSEN_ROLES: Readonly<Record<NonNullable<NodeRow['type']>, readonly NodeRole[]>> = {
+    base: ['base'],
+    cellular: ['gateway'],
+    orbital: ['base'],
+    satellite: ['gateway'],
+    sensor: ['sensor'],
+    test: [],
+    vision: ['vision'],
+    wifi: ['gateway'],
+}
+
 function chosenRoles(type: NodeRow['type']): NodeRole[] {
-    return type === null ? [] : [type === 'cellular' || type === 'wifi' ? 'gateway' : type]
+    return type === null ? [] : [...CHOSEN_ROLES[type]]
 }
 
 /**

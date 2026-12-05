@@ -80,6 +80,17 @@ describe('node roles', () => {
         expect(roles(h, 'sen-02')).toEqual(['gateway'])
         expect(h.services.nodes.get('sen-02', ADMIN).type).toBe('wifi')
     })
+
+    it('make a chosen satellite node a gateway, an orbital node a base and a test node nothing', () => {
+        const h = createHarness()
+        seedMesh(h)
+        h.services.nodes.update('sen-02', { type: 'satellite' }, ADMIN)
+        expect(roles(h, 'sen-02')).toEqual(['gateway'])
+        h.services.nodes.update('sen-02', { type: 'orbital' }, ADMIN)
+        expect(roles(h, 'sen-02')).toEqual(['base'])
+        h.services.nodes.update('sen-02', { type: 'test' }, ADMIN)
+        expect(roles(h, 'sen-02')).toEqual([])
+    })
 })
 
 describe('node connections', () => {

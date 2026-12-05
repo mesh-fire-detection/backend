@@ -231,7 +231,7 @@ with a node the browser connected.
 | `id`                                                                                       | Primary key: `n-0001` assigned by the server, or chosen by an admin (`cel-01`)                                                   |
 | `nodeNum`                                                                                  | Meshtastic node number. Unique.                                                                                                  |
 | `hardwareId`                                                                               | Meshtastic `MyNodeInfo.device_id`; survives a reflash. Unique, nullable                                                          |
-| `name`, `type`                                                                             | `type` is `base`, `cellular`, `sensor`, `vision`, `wifi`, or null until set                                                      |
+| `name`, `type`                                                                             | `type` is `base`, `cellular`, `orbital`, `satellite`, `sensor`, `test`, `vision`, `wifi`, or null until set                       |
 | `longitude`, `latitude`, `elevationM`, `antennaHeightM`                                    | Exact location, nullable until deployed                                                                                          |
 | `exactPosition`                                                                            | Show the position exactly to everyone; off by default                                                                            |
 | `hardware`, `firmware`, `deployedOn`, `note`                                               | Nullable                                                                                                                         |
@@ -386,7 +386,8 @@ node has **shown** in the last 7 days, worked out when it is read
 | `base`    | Heard in the window with none of the above: a relay. Never combined. |
 
 A node not heard from in the window keeps the roles its people chose
-(`cellular` and `wifi` count as `gateway`).
+(`cellular`, `wifi` and `satellite` count as `gateway`, `orbital` as `base`, and
+`test` as nothing).
 
 `connections` lists how its data reaches the backend, the most recently used
 first: `mesh` (one per gateway that delivered its packets, with `gatewayId`),

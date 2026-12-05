@@ -12,7 +12,10 @@ sample data and is built to switch to a live feed at `/api/network.json`. This
 repo is that live backend.
 
 Node types, from the site: `base`, `cellular` (gateway with LTE backhaul),
-`sensor`, `vision` (low-rate camera), `wifi` (gateway with Wi-Fi MQTT backhaul).
+`sensor`, `vision` (low-rate camera), `wifi` (gateway with Wi-Fi MQTT backhaul),
+`satellite` (gateway over a commercial satellite network), `orbital`
+(experimental: relays between ground nodes through low-orbit satellites, with no
+internet of its own) and `test` (the company's bench and trial nodes).
 
 ## Goals
 
