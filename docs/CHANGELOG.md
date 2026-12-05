@@ -5,6 +5,22 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+## 0.8.0 — 2026-12-04
+
+No migrations; rolling back to 0.7.0 by redeploying is safe. Release the
+website's 0.12.0 after this: it shows the trend.
+
+### Added
+
+- **A node's battery trend**: `power.trendPctPerHour`, how fast the charge
+  moves in percent an hour, rising or falling, from the voltages of the last
+  hour. It is the slope of a least-squares line through their charge
+  estimates, so one noisy reading does not swing it. Null with too few
+  readings, under half an hour of them, or while plugged in.
+- **Where the latest power reading came from**: `power.via`, `mesh` or
+  `browser`. A browser reading does not make a node heard, so an offline node
+  can carry a newer battery level than its last heard time.
+
 ## 0.7.0 — 2026-12-04
 
 No migrations; rolling back to 0.6.0 by redeploying is safe, though nodes
