@@ -5,6 +5,17 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+## 0.6.0 — 2026-12-04
+
+No migrations; rolling back to 0.5.1 by redeploying is safe. Release the
+website's 0.9.0 after this: it offers the new type.
+
+### Added
+
+- **A `wifi` node type**: a gateway that forwards the mesh to the server over
+  its own Wi-Fi MQTT connection. Like `cellular`, it counts as `gateway` until
+  the node shows something else.
+
 ## 0.5.1 — 2026-11-25
 
 No migrations; rolling back to 0.5.0 by redeploying is safe.
