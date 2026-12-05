@@ -5,6 +5,27 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+## 0.8.1 — 2026-12-04
+
+No migrations; rolling back to 0.8.0 by redeploying is safe. Nothing changes
+in production until `FIRMWARE_DIR` and `FIRMWARE_BUILD` are set and the
+release UF2 is copied there (DEPLOYMENT.md). Release the website's node setup
+after that: its Firmware page no longer bundles a UF2.
+
+### Added
+
+- **Node setup from the website**: `GET /v1/firmware` describes the published
+  firmware build (version, commit, size, SHA-256) and
+  `GET /v1/firmware/:fileName` serves its UF2, both public. `GET /v1/me/joining`
+  gives a signed-in member the private channel and radio settings to write to
+  a node; 503 until the deployment has a private key, and logged without it.
+- **Settings**: `MESH_CHANNEL_NAME` (default `MFD`), `FIRMWARE_DIR` (default
+  `data/firmware`) and `FIRMWARE_BUILD`.
+
+### Security
+
+- Updated `ws` and `ip-address` for published advisories.
+
 ## 0.8.0 — 2026-12-04
 
 No migrations; rolling back to 0.7.0 by redeploying is safe. Release the
