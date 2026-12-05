@@ -5,6 +5,20 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+## 0.7.0 — 2026-12-04
+
+No migrations; rolling back to 0.6.0 by redeploying is safe, though nodes
+given a new type would then fail to load. Release the website's 0.11.0 after
+this: it offers the new types.
+
+### Added
+
+- **Three node types**: `satellite`, a gateway over a commercial satellite
+  network; `orbital`, an experimental node relaying between ground nodes
+  through low-orbit satellites, with no internet of its own; and `test`, the
+  company's bench and trial nodes. Until a node shows otherwise, `satellite`
+  counts as `gateway`, `orbital` as `base`, and `test` has no role.
+
 ## 0.6.0 — 2026-12-04
 
 No migrations; rolling back to 0.5.1 by redeploying is safe. Release the
