@@ -13,6 +13,7 @@ import { createGatewayService } from '#src/mesh/gateways/service'
 import { createIngestRepo } from '#src/mesh/ingest/repo'
 import { createIngestService } from '#src/mesh/ingest/service'
 import { createExpectations } from '#src/mesh/network/expected'
+import { createJoiningService, type JoiningConfig } from '#src/mesh/network/joining'
 import { createNetworkRepo } from '#src/mesh/network/repo'
 import { createNetworkService } from '#src/mesh/network/service'
 import { createNodeRepo } from '#src/mesh/nodes/repo'
@@ -39,6 +40,8 @@ export type AppConfig = {
     readonly linkWindowMin: number
     /** The website's origin, for links in emails such as a subscription confirmation. */
     readonly siteUrl: string
+    /** The firmware build and private channel the website's Firmware page hands out. */
+    readonly joining: JoiningConfig
 }
 
 /**
@@ -193,6 +196,7 @@ export function createServices(deps: ServiceDeps) {
         }),
         ingest,
         notehub,
+        joining: createJoiningService({ config: config.joining, logger }),
         network: createNetworkService({
             repo: networkRepo,
             nodeRepo,

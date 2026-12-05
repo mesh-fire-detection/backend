@@ -66,6 +66,15 @@ export function createRuntime(deps: {
             lowBatteryPct: env.LOW_BATTERY_PCT,
             linkWindowMin: env.LINK_WINDOW_MIN,
             siteUrl: env.CORS_ORIGIN,
+            joining: {
+                channelName: env.MESH_CHANNEL_NAME,
+                channelKey:
+                    env.MESH_CHANNEL_KEY === undefined
+                        ? undefined
+                        : Buffer.from(env.MESH_CHANNEL_KEY, 'base64'),
+                firmwareDir: env.FIRMWARE_DIR,
+                firmwareBuild: env.FIRMWARE_BUILD,
+            },
         },
         mqttState: deps.mqttState,
         email: email.service,

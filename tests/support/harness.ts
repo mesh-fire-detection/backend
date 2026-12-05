@@ -23,6 +23,12 @@ export const TEST_CONFIG: AppConfig = {
     lowBatteryPct: 20,
     linkWindowMin: 1440,
     siteUrl: SITE_ORIGIN,
+    joining: {
+        channelName: 'MFD',
+        channelKey: undefined,
+        firmwareDir: 'data/no-firmware',
+        firmwareBuild: undefined,
+    },
 }
 
 type RequestOptions = {
@@ -43,6 +49,8 @@ type HarnessOptions = {
     readonly emailPreview?: PreviewStore | undefined
     /** Turns on Google sign-in with a test client; tests fake Google's token endpoint. */
     readonly google?: boolean | undefined
+    /** The Firmware page's build and channel, over the defaults that publish neither. */
+    readonly joining?: Partial<AppConfig['joining']> | undefined
 }
 
 /** A fresh in-memory database, services, and HTTP app per call, with a controllable clock. */
@@ -53,6 +61,7 @@ export function createHarness({
     emailConfigured = true,
     emailPreview,
     google = false,
+    joining,
 }: HarnessOptions = {}) {
     let now = START.getTime()
     let mqttState: MqttState = 'disabled'
@@ -95,7 +104,11 @@ export function createHarness({
         auth,
         clock,
         logger,
-        config: { ...TEST_CONFIG, notehubChannelKey },
+        config: {
+            ...TEST_CONFIG,
+            notehubChannelKey,
+            joining: { ...TEST_CONFIG.joining, ...joining },
+        },
         mqttState: () => mqttState,
         email: emailService,
         events,

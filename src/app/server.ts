@@ -8,6 +8,7 @@ import { eventHooks, type Services } from '#src/app/services'
 import { eventRoutes } from '#src/health/events/routes'
 import { healthRoutes } from '#src/health/routes'
 import { gatewayRoutes } from '#src/mesh/gateways/routes'
+import { joiningRoutes } from '#src/mesh/network/joining'
 import { networkRoutes } from '#src/mesh/network/routes'
 import { nodeRoutes } from '#src/mesh/nodes/routes'
 import { notehubRoutes } from '#src/mesh/notehub/routes'
@@ -75,6 +76,7 @@ export function createApp({
     app.route('/', healthRoutes(services.health))
     app.route('/', eventRoutes(services.events))
     app.route('/', networkRoutes(services.network))
+    app.route('/', joiningRoutes(services.joining))
     app.route('/', userRoutes(services.users))
     app.route('/', nodeRoutes(services.nodes))
     app.route('/', readingsRoutes(services.readings))

@@ -6,6 +6,8 @@ import { createHarness } from '#tests/support/harness'
 const PUBLIC_ROUTES = new Set([
     'GET /health',
     'GET /api/network.json',
+    'GET /v1/firmware',
+    'GET /v1/firmware/:fileName',
     'POST /v1/join',
     'POST /v1/subscribe',
     'POST /v1/subscribe/confirm',

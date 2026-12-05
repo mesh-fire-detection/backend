@@ -134,6 +134,8 @@ MQTT_USERNAME=mesh-backend
 MQTT_PASSWORD=<broker password for mesh-backend>
 MQTT_TOPIC="msh/US/2/e/#"
 MESH_CHANNEL_KEY=<base64 private channel key>
+FIRMWARE_DIR=/var/lib/mesh-backend/firmware
+FIRMWARE_BUILD=<major.minor.patch.commit of the release UF2>
 GOOGLE_CLIENT_ID=<"MFD production" OAuth client ID>
 GOOGLE_CLIENT_SECRET=<its client secret>
 ```
@@ -148,8 +150,11 @@ GOOGLE_CLIENT_SECRET=<its client secret>
 - The app refuses to start with an empty or default `MESH_CHANNEL_KEY`. A
   deploy before the key is set fails its health check.
 - Generate the channel key once with `openssl rand -base64 32`. The same key
-  must be installed on every sensor node and gateway; how it reaches the
-  nodes is still open (see "Open items").
+  must be installed on every sensor node and gateway. Members get it from
+  `GET /v1/me/joining` when the website's Firmware page sets up a node.
+- To publish firmware for that page, copy the release's
+  `firmware-rak4631-<build>.uf2` into `FIRMWARE_DIR` and set
+  `FIRMWARE_BUILD` to its `<build>`, then restart.
 
 ## 3. Services
 
@@ -381,10 +386,10 @@ certificate for `mqtt.meshfiredetection.org`, open `8883/tcp`, move gateways to
   API still reached. A real sign-in code arrived and worked on November 3, 2026. Still to do: confirm a code lands in an Outlook inbox, not spam.
   `EMAIL_REPLY_TO` is empty; point it at a Cloudflare Email Routing address once
   one exists. See #20.
-- **Channel key on nodes:** the public firmware and the website's `/firmware`
-  build must not contain the key. Options under discussion: a private local
-  firmware build with the key in an ignored file, or a provisioning step on the
-  website for logged-in admins.
+- **Channel key on nodes:** the public firmware never contains the key; the
+  website's Firmware page writes it to a node over USB from `GET /v1/me/joining`,
+  for signed-in members only. Not yet deployed: production has no
+  `FIRMWARE_DIR` or `FIRMWARE_BUILD`.
 - **Gateway transport:** a RAK13102 Notecard routes through Blues Notehub and
   cannot reach Mosquitto directly; no packets arrive over MQTT until a gateway
   can connect to port `1884`.

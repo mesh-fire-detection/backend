@@ -1,5 +1,7 @@
 import { z } from 'zod'
 
+import { FirmwareBuildSchema } from '#src/mesh/network/joining'
+
 const minutes = (fallback: number) => z.coerce.number().int().positive().default(fallback)
 const optionalText = z
     .string()
@@ -36,6 +38,12 @@ const EnvSchema = z
             })
             .default('msh/US/2/e/#'),
         MESH_CHANNEL_KEY: optionalText,
+        /** The private channel's name, written to nodes with its key; Meshtastic allows 11 characters. */
+        MESH_CHANNEL_NAME: z.string().min(1).max(11).default('MFD'),
+        /** Where release UF2 files are kept, named `firmware-rak4631-<build>.uf2`. */
+        FIRMWARE_DIR: z.string().min(1).default('data/firmware'),
+        /** The build the Firmware page installs, e.g. `2.7.26.a8fad14`; unset publishes none. */
+        FIRMWARE_BUILD: optionalText.pipe(FirmwareBuildSchema.optional()),
         NOTEHUB_ENABLED: z.stringbool().default(false),
 
         /**
