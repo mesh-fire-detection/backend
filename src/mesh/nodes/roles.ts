@@ -57,8 +57,7 @@ export function shownType(
 
 /** The roles its people chose, for a node nothing has been seen from. Cellular and Wi-Fi nodes are gateways. */
 function chosenRoles(type: NodeRow['type']): NodeRole[] {
-    if (type === null) return []
-    return [type === 'cellular' || type === 'wifi' ? 'gateway' : type]
+    return type === null ? [] : [type === 'cellular' || type === 'wifi' ? 'gateway' : type]
 }
 
 /**
