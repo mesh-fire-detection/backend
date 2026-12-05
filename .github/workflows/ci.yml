@@ -56,3 +56,19 @@ jobs:
                   persist-credentials: false
             - if: matrix.os == 'ubuntu-latest'
               run: npm run check:contract
+
+    # The one check the `main` ruleset requires. Requiring a single job, instead of
+    # each matrix entry by name, means adding or renaming a job above never leaves
+    # the ruleset waiting for a check that no longer runs. A new job joins `needs`
+    # and the test below.
+    ci:
+        needs: [check]
+        if: always()
+        runs-on: ubuntu-latest
+        steps:
+            - name: Every job passed
+              env:
+                  CHECK: ${{ needs.check.result }}
+              run: |
+                  echo "check=$CHECK"
+                  test "$CHECK" = success
