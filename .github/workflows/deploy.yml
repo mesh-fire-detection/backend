@@ -15,6 +15,10 @@ on:
             tag:
                 description: The release tag to deploy, such as v0.2.0
                 required: true
+            allow-unchecked:
+                description: Deploy without a passing ci check. Only for rolling back to a release made before deploys required one.
+                type: boolean
+                default: false
 
 concurrency: deploy
 
@@ -24,6 +28,9 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
         runs-on: ubuntu-latest
         environment: production
+        permissions:
+            contents: read
+            checks: read
         env:
             TAG: ${{ github.event.release.tag_name || inputs.tag }}
         steps:
@@ -54,6 +61,29 @@ jobs:
                       echo "::error::$TAG is not on main"
                       exit 1
                   fi
+
+            # Only a commit that passed `ci` ships. If its run is still going,
+            # as it is right after a release pull request merges, this waits.
+            - name: Check ci passed on this commit
+              if: inputs.allow-unchecked != true
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  sha=$(git rev-parse HEAD)
+                  for attempt in $(seq 1 60); do
+                      state=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs?check_name=ci" --jq '
+                          if (.check_runs | length) == 0 then "missing"
+                          elif any(.check_runs[]; .status != "completed") then "running"
+                          elif any(.check_runs[]; .conclusion == "success") then "success"
+                          else "failure" end')
+                      case "$state" in
+                          success) echo "ci passed on $sha"; exit 0 ;;
+                          failure) echo "::error::ci failed on $sha, so $TAG does not ship"; exit 1 ;;
+                      esac
+                      sleep 20
+                  done
+                  echo "::error::no finished ci check on $sha after 20 minutes ($state)"
+                  exit 1
 
             - run: npm ci
             # CI checked main on all three platforms; this checks exactly what ships.
