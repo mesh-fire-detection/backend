@@ -1,0 +1,43 @@
+name: Volunteer claims
+
+# /claim and /unclaim on issues, claims by pull request, and a daily sweep that
+# frees claims with no progress for 72 hours. The logic is shared by every
+# repository in the org: mesh-fire-detection/.github, actions/claim.
+on:
+    issue_comment:
+        types: [created]
+    # pull_request_target so a fork's pull request can claim its issue. It runs
+    # this file as it is on main and never checks out the pull request's code.
+    pull_request_target:
+        types: [opened, reopened]
+    schedule:
+        - cron: '17 5 * * *'
+    workflow_dispatch:
+        inputs:
+            dry-run:
+                description: Report what the sweep would free without changing anything.
+                type: boolean
+                default: true
+
+permissions:
+    contents: read
+    issues: write
+    pull-requests: write
+
+# One run at a time per issue, so two /claim comments at once cannot both win.
+concurrency:
+    group: claim-${{ github.event.issue.number || github.event.pull_request.number || 'sweep' }}
+    cancel-in-progress: false
+
+jobs:
+    claim:
+        if: >-
+            github.event_name != 'issue_comment' ||
+            (!github.event.issue.pull_request && github.event.comment.user.type != 'Bot' &&
+            (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/unclaim')))
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: mesh-fire-detection/.github/actions/claim@9e593548c13d7a5ec1d616033fdd8fbbff0edfa3
+              with:
+                  dry-run: ${{ inputs.dry-run == true }}
