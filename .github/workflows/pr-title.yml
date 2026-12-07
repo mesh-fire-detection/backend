@@ -1,0 +1,25 @@
+name: PR title
+
+# The pull request's title becomes its commit on main, and the changelog is
+# written from those commits, so the title must be a Conventional Commit. The
+# `main` ruleset requires this check by its job name, `pr-title`.
+on:
+    pull_request:
+        types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+    pr-title:
+        runs-on: ubuntu-latest
+        steps:
+            - name: The title is a Conventional Commit
+              env:
+                  TITLE: ${{ github.event.pull_request.title }}
+              run: |
+                  pattern='^(feat|fix|docs|chore|ci|build|refactor|perf|test|style|revert)(\([a-z0-9._/-]+\))?!?: [^ ]'
+                  if [[ ! "$TITLE" =~ $pattern ]]; then
+                      echo "::error::\"$TITLE\" is not a Conventional Commit title, such as \"fix(nodes): show a gateway's last packet\"."
+                      exit 1
+                  fi
+                  echo "ok: $TITLE"

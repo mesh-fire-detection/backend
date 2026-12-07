@@ -1,0 +1,14 @@
+# A pull request that changes these paths needs an approving review from a code
+# owner other than its author, once the `main` ruleset requires code owner review.
+# With two maintainers, that means the other one. These are the changes that are
+# hard to undo or that reach production on their own.
+
+# Migrations cannot be rolled back by redeploying.
+/migrations/ @wm6000 @mpakunderscore
+
+# How releases reach the server, and what CI and deploys are allowed to do.
+/config/deploy/ @wm6000 @mpakunderscore
+/.github/ @wm6000 @mpakunderscore
+
+# The API shape the website reads (checked by `npm run check:contract`).
+/src/mesh/network/schema.ts @wm6000 @mpakunderscore

@@ -1,0 +1,70 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit reviews every pull request when it is opened or marked ready. Its
+# review threads must be resolved before a pull request merges (the `main`
+# ruleset). Act on its comments about crashes, wrong results, data loss and
+# security; resolve the rest with a one-line reason.
+reviews:
+    profile: chill
+    poem: false
+    sequence_diagrams: false
+    related_issues: false
+    related_prs: false
+    suggested_labels: false
+    suggested_reviewers: false
+    in_progress_fortune: false
+    auto_review:
+        # On open or ready for review, or on `@coderabbitai review`; not on every push.
+        drafts: false
+        auto_incremental_review: false
+        ignore_usernames:
+            - 'dependabot[bot]'
+            - 'renovate[bot]'
+    path_filters:
+        - '!dist/**'
+        - '!**/package-lock.json'
+    path_instructions:
+        - path: '**'
+          instructions: |
+              This backend may carry fire alerts. Correctness and predictable failure beat cleverness and speed.
+              The rules are in AGENTS.md; docs/SPEC.md says what to build and docs/ARCHITECTURE.md how.
+              - Flag a change that contradicts SPEC.md or ARCHITECTURE.md without updating it in the same pull request.
+              - Flag a new dependency the description does not justify.
+              - Flag an error path that loses the reason, or a failure that is swallowed instead of logged or returned.
+              - Do not comment on formatting or anything ESLint, Prettier, knip or the structure check already enforce.
+        - path: 'src/**'
+          instructions: |
+              Each feature has routes.ts (HTTP only), service.ts (logic), repo.ts (SQL only) and schema.ts (Zod schemas
+              and the types derived from them). Layers call downward only: routes, then service, then repo.
+              Flag a route that touches the database, a repo that holds a business rule, or a type written by hand
+              where it should be derived from a schema.
+        - path: 'migrations/**'
+          instructions: |
+              A migration cannot be rolled back by redeploying an earlier release.
+              - Check the description says `Migration: yes` and docs/CHANGELOG.md mentions the migration under Unreleased.
+              - Flag a migration that drops or renames a column or table the running release still reads; it should be
+                additive first and removed in a later release.
+              - Flag a migration that rewrites a large table without saying how long it will take on the 512 MB server.
+        - path: 'src/mesh/network/schema.ts'
+          instructions: |
+              This is the API shape the website reads; CI compares it with the website's copy at a pinned web commit.
+              - The change must be additive: the website already live must keep working. A removal or rename belongs in a
+                later release, after no live website reads the old shape.
+              - Check the description says `Changes the web–backend contract: yes` and the pinned web commit in
+                .github/workflows/ci.yml moves in this same pull request.
+              - The backend ships before the website for a change like this.
+        - path: '{config/deploy/**,.github/workflows/**}'
+          instructions: |
+              These decide what reaches production. Flag a secret written to a log or a file, a deploy that could ship a
+              commit that has not passed `ci`, and any widening of a workflow's permissions.
+    pre_merge_checks:
+        custom_checks:
+            - name: 'Migration line'
+              mode: 'warning'
+              instructions: |
+                  Pass if the description's `Migration:` line is `yes` exactly when the pull request adds or changes a file
+                  under migrations/. Fail otherwise, naming the file.
+            - name: 'Contract line'
+              mode: 'warning'
+              instructions: |
+                  Pass if the description's `Changes the web–backend contract:` line is `yes` exactly when the pull request
+                  changes src/mesh/network/schema.ts. Fail otherwise.
