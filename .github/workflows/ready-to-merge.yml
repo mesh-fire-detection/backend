@@ -1,0 +1,26 @@
+name: Ready to merge
+
+# A maintainer adds the `ready to merge` label and GitHub merges the pull
+# request by itself once every rule on main passes; removing the label stops it.
+# The merge is made by the org's merge app, so it starts CI on main like any
+# push. The logic is in mesh-fire-detection/.github, actions/ready-to-merge.
+on:
+    pull_request_target:
+        types: [labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+    merge:
+        if: github.event.label.name == 'ready to merge'
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - id: app
+              uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+              with:
+                  app-id: ${{ vars.MERGE_APP_ID }}
+                  private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
+            - uses: mesh-fire-detection/.github/actions/ready-to-merge@9e593548c13d7a5ec1d616033fdd8fbbff0edfa3
+              with:
+                  token: ${{ steps.app.outputs.token }}
