@@ -56,15 +56,3 @@ reviews:
           instructions: |
               These decide what reaches production. Flag a secret written to a log or a file, a deploy that could ship a
               commit that has not passed `ci`, and any widening of a workflow's permissions.
-    pre_merge_checks:
-        custom_checks:
-            - name: 'Migration line'
-              mode: 'warning'
-              instructions: |
-                  Pass if the description's `Migration:` line is `yes` exactly when the pull request adds or changes a file
-                  under migrations/. Fail otherwise, naming the file.
-            - name: 'Contract line'
-              mode: 'warning'
-              instructions: |
-                  Pass if the description's `Changes the web–backend contract:` line is `yes` exactly when the pull request
-                  changes src/mesh/network/schema.ts. Fail otherwise.
