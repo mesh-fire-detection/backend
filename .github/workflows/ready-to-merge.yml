@@ -10,6 +10,12 @@ on:
 
 permissions: {}
 
+# One run at a time per pull request, in order, so a quick add-then-remove
+# cannot leave auto-merge on after the label is gone.
+concurrency:
+    group: ready-to-merge-${{ github.event.pull_request.number }}
+    cancel-in-progress: false
+
 jobs:
     merge:
         if: github.event.label.name == 'ready to merge'
@@ -21,6 +27,6 @@ jobs:
               with:
                   app-id: ${{ vars.MERGE_APP_ID }}
                   private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
-            - uses: mesh-fire-detection/.github/actions/ready-to-merge@9e593548c13d7a5ec1d616033fdd8fbbff0edfa3
+            - uses: mesh-fire-detection/.github/actions/ready-to-merge@2ec37d050a4118a78ff080ac7b4ad506267c7d04
               with:
                   token: ${{ steps.app.outputs.token }}

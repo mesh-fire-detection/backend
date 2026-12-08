@@ -38,6 +38,6 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 10
         steps:
-            - uses: mesh-fire-detection/.github/actions/claim@9e593548c13d7a5ec1d616033fdd8fbbff0edfa3
+            - uses: mesh-fire-detection/.github/actions/claim@2ec37d050a4118a78ff080ac7b4ad506267c7d04
               with:
                   dry-run: ${{ inputs.dry-run == true }}
