@@ -21,7 +21,8 @@ which release it is running.
     It is a pull request because it touches `package.json`, and CI checks it
     like any other.
 
-2. **Squash-merge it.**
+2. **Add the `ready to merge` label.** It squash-merges by itself once `ci`
+   passes and every review thread is resolved. Only a maintainer's label counts.
 
 3. **Publish the release** on that merge commit:
 
