@@ -21,12 +21,15 @@ which release it is running.
     It is a pull request because it touches `package.json`, and CI checks it
     like any other.
 
-2. **Squash-merge it.**
+2. **Add the `ready to merge` label.** It squash-merges by itself once `ci`
+   passes and every review thread is resolved. Only a maintainer's label counts.
 
-3. **Publish the release** on that merge commit:
+3. **Publish the release** on that merge commit, by its SHA rather than
+   `main`: another pull request may have merged since.
 
     ```sh
-    gh release create vX.Y.Z --target main --title vX.Y.Z --notes-file <notes>
+    sha=$(gh pr view <number> --json mergeCommit -q .mergeCommit.oid)
+    gh release create vX.Y.Z --target "$sha" --title vX.Y.Z --notes-file <notes>
     ```
 
     Paste the changelog section as the notes. `--generate-notes` adds the list
