@@ -10,6 +10,12 @@ on:
 
 permissions: {}
 
+# One run at a time per pull request, in order, so a quick add-then-remove
+# cannot leave auto-merge on after the label is gone.
+concurrency:
+    group: ready-to-merge-${{ github.event.pull_request.number }}
+    cancel-in-progress: false
+
 jobs:
     merge:
         if: github.event.label.name == 'ready to merge'
