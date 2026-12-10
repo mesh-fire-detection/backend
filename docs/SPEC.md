@@ -49,6 +49,7 @@ internet of its own) and `test` (the company's bench and trial nodes).
 | Repo                | New repo, same conventions as the web repo                                                                           |
 | Hosting             | One Hetzner VPS (~$5/month). GitHub is not the live backend.                                                         |
 | Database            | SQLite, continuously backed up off-server                                                                            |
+| Register mirror     | Optional one-way export to an operator-selected private Git repository (#14)                                         |
 | Ingest              | Meshtastic MQTT uplink; opt-in authenticated Notehub HTTPS adapter for Blues gateways (see Ingest)                   |
 | Retention           | Keep all data indefinitely. Nothing is deleted automatically, except event log entries after 90 days (Event log).    |
 | Accounts            | A code emailed to a member; two roles, `admin` and `user`. Members join by invitation, or with a node they connected |
@@ -198,6 +199,20 @@ Every node must be registered before its data is accepted.
   requires timestamped HMAC-SHA256 signatures. Notehub delivery is the approved
   exception: its per-gateway HTTPS credential authenticates the cloud service,
   with identity binding and durable deduplication as described above.
+
+## Node register Git mirror (#14)
+
+SQLite remains the source of truth. The mirror keeps versioned copies of
+node IDs, mesh node numbers, types, enablement and power sources, and gateway
+membership and enablement. A scheduled export adds a commit only when the
+snapshot changes.
+
+The destination must be private and explicitly configured by an operator.
+Live export is off by default. Locations, MQTT usernames, and credentials are
+excluded. The mirror supports explicit recovery into a new database, with
+gateway delivery disabled until an admin reconfigures and enables it. Recover
+the excluded fields separately. Litestream remains the full database backup.
+See the [mirror runbook](REGISTER-MIRROR.md).
 
 ## Users and roles
 
