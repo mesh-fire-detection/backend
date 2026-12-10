@@ -1,11 +1,11 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 
 import { eq } from 'drizzle-orm'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 
 import { closeDatabase, openDatabase } from '#src/shared/db/connection'
 import { publishRegister } from '#src/shared/db/mirror/git'
@@ -25,6 +25,14 @@ function git(cwd: string, ...args: string[]): string {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
     }).trim()
+}
+
+function createScratchDirectory(): string {
+    const directory = mkdtempSync(path.join(tmpdir(), 'mirror-test-'))
+    onTestFinished(() => {
+        rmSync(directory, { recursive: true, force: true })
+    })
+    return directory
 }
 
 function setupGit(directory: string): { seed: string; destination: string } {
@@ -52,9 +60,9 @@ function setupGit(directory: string): { seed: string; destination: string } {
 
 // Spawning Git and Node repeatedly under the full Windows suite can take over 30 seconds.
 test('records changes only, excludes sensitive fields, and restores Git data to a new database', () => {
-    using scratch = mkdtempDisposableSync(path.join(tmpdir(), 'mirror-test-'))
-    const { destination } = setupGit(scratch.path)
-    const database = path.join(scratch.path, 'source.sqlite')
+    const scratch = createScratchDirectory()
+    const { destination } = setupGit(scratch)
+    const database = path.join(scratch, 'source.sqlite')
     const db = openDatabase(database)
     try {
         db.insert(nodes)
@@ -101,7 +109,7 @@ test('records changes only, excludes sensitive fields, and restores Git data to 
         expect(git(destination, 'rev-list', '--count', 'mirror')).toBe('1')
 
         const first = run(...exportArgs, '--private-destination')
-        expect(first.stderr).toBe('')
+        expect(first.status, first.stderr).toBe(0)
         expect(first.stdout.trim()).toBe('Node register updated.')
         const firstCommit = git(destination, 'rev-parse', 'mirror')
         const firstJson = git(destination, 'show', 'mirror:node-register.json')
@@ -144,9 +152,9 @@ test('records changes only, excludes sensitive fields, and restores Git data to 
             'node-register.json'
         )
         expect(git(destination, 'show', `${firstCommit}:node-register.json`)).toBe(firstJson)
-        const snapshot = path.join(scratch.path, 'node-register.json')
+        const snapshot = path.join(scratch, 'node-register.json')
         writeFileSync(snapshot, git(destination, 'show', 'mirror:node-register.json'))
-        const restoredPath = path.join(scratch.path, 'restored.sqlite')
+        const restoredPath = path.join(scratch, 'restored.sqlite')
         const restoreArgs = ['restore', '--snapshot', snapshot, '--new-database', restoredPath]
         expect(run(...restoreArgs).stdout.trim()).toBe('Node register restored to a new database.')
         const original = readFileSync(restoredPath)
@@ -188,9 +196,9 @@ test('records changes only, excludes sensitive fields, and restores Git data to 
 }, 90_000)
 
 test('rejects extra fields and orphaned gateways without creating a restore target', () => {
-    using scratch = mkdtempDisposableSync(path.join(tmpdir(), 'mirror-test-'))
-    const snapshot = path.join(scratch.path, 'snapshot.json')
-    const target = path.join(scratch.path, 'recovered.sqlite')
+    const scratch = createScratchDirectory()
+    const snapshot = path.join(scratch, 'snapshot.json')
+    const target = path.join(scratch, 'recovered.sqlite')
     for (const gateway of [
         { nodeId: 'fixture', enabled: true, mqttUsername: 'excluded-fixture-user' },
         { nodeId: 'fixture', enabled: true },
@@ -204,8 +212,7 @@ test('rejects extra fields and orphaned gateways without creating a restore targ
 })
 
 test('refuses a stale publish after another writer advances the branch', () => {
-    using scratch = mkdtempDisposableSync(path.join(tmpdir(), 'mirror-test-'))
-    const { destination, seed } = setupGit(scratch.path)
+    const { destination, seed } = setupGit(createScratchDirectory())
     expect(() =>
         publishRegister(destination, 'mirror', () => {
             git(

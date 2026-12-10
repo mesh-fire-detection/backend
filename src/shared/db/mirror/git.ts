@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtempDisposableSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
@@ -53,10 +53,23 @@ export function publishRegister(
     branch: string,
     snapshot: () => string
 ): boolean {
-    using scratch = mkdtempDisposableSync(path.join(tmpdir(), 'node-register-'))
+    const scratch = mkdtempSync(path.join(tmpdir(), 'node-register-'))
+    try {
+        return publishFromDirectory(scratch, destination, branch, snapshot)
+    } finally {
+        rmSync(scratch, { recursive: true, force: true })
+    }
+}
+
+function publishFromDirectory(
+    directory: string,
+    destination: string,
+    branch: string,
+    snapshot: () => string
+): boolean {
     const ref = `refs/heads/${branch}`
-    git(scratch.path, ['check-ref-format', ref])
-    git(scratch.path, [
+    git(directory, ['check-ref-format', ref])
+    git(directory, [
         'clone',
         '--bare',
         '--no-local',
@@ -70,16 +83,16 @@ export function publishRegister(
         destination,
         '.',
     ])
-    const parent = git(scratch.path, ['rev-parse', '--verify', ref])
-    const blob = git(scratch.path, ['hash-object', '-w', '--stdin'], snapshot())
-    const current = git(scratch.path, ['ls-tree', parent, '--', SNAPSHOT_FILE])
+    const parent = git(directory, ['rev-parse', '--verify', ref])
+    const blob = git(directory, ['hash-object', '-w', '--stdin'], snapshot())
+    const current = git(directory, ['ls-tree', parent, '--', SNAPSHOT_FILE])
     if (current === `100644 blob ${blob}\t${SNAPSHOT_FILE}`) return false
 
     // Use an index without checking out or running anything from the destination.
-    git(scratch.path, ['read-tree', parent])
-    git(scratch.path, ['update-index', '--add', '--cacheinfo', `100644,${blob},${SNAPSHOT_FILE}`])
-    const tree = git(scratch.path, ['write-tree'])
-    const commit = git(scratch.path, [
+    git(directory, ['read-tree', parent])
+    git(directory, ['update-index', '--add', '--cacheinfo', `100644,${blob},${SNAPSHOT_FILE}`])
+    const tree = git(directory, ['write-tree'])
+    const commit = git(directory, [
         'commit-tree',
         tree,
         '-p',
@@ -89,7 +102,7 @@ export function publishRegister(
         'Update node register mirror',
     ])
     // The new commit descends from parent. Refuse any intervening update or rewind.
-    git(scratch.path, [
+    git(directory, [
         'push',
         `--force-with-lease=${ref}:${parent}`,
         '--',

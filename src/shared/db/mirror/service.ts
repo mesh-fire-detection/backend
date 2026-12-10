@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, linkSync, mkdtempDisposableSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
 
 import { closeDatabase, openDatabase } from '#src/shared/db/connection'
@@ -16,18 +16,22 @@ export function restoreRegister(snapshotPath: string, databasePath: string): voi
     }
     const input: unknown = JSON.parse(readFileSync(snapshotPath, 'utf8'))
     const data = MirrorSchema.parse(input)
-    using scratch = mkdtempDisposableSync(path.join(path.dirname(databasePath), '.register-'))
-    const stagedPath = path.join(scratch.path, 'restored.sqlite')
-    const db = openDatabase(stagedPath)
+    const scratch = mkdtempSync(path.join(path.dirname(databasePath), '.register-'))
     try {
-        insertRegister(db, {
-            nodes: data.nodes.map((node) => ({ ...node, name: node.id })),
-            gateways: data.gateways.map(({ nodeId }) => ({ nodeId, enabled: false })),
-        })
+        const stagedPath = path.join(scratch, 'restored.sqlite')
+        const db = openDatabase(stagedPath)
+        try {
+            insertRegister(db, {
+                nodes: data.nodes.map((node) => ({ ...node, name: node.id })),
+                gateways: data.gateways.map(({ nodeId }) => ({ nodeId, enabled: false })),
+            })
+        } finally {
+            closeDatabase(db)
+        }
+        // Publish the completed database atomically. Linking fails if the target exists.
+        chmodSync(stagedPath, 0o600)
+        linkSync(stagedPath, databasePath)
     } finally {
-        closeDatabase(db)
+        rmSync(scratch, { recursive: true, force: true })
     }
-    // Publish the completed database atomically. Linking fails if the target exists.
-    chmodSync(stagedPath, 0o600)
-    linkSync(stagedPath, databasePath)
 }
