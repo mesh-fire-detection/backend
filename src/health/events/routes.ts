@@ -7,8 +7,7 @@ import { validate } from '#src/shared/http/validate'
 
 /**
  * The event log, oldest first after a given id, so a reader picks up where it
- * left off. Admins only for now; a read-only token for the alerting agent
- * comes later (#36).
+ * left off. The Discord forwarder reads a separate local projection.
  */
 export function eventRoutes(events: EventLog) {
     return new Hono<AppEnv>().get(

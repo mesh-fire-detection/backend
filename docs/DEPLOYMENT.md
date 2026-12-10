@@ -365,6 +365,8 @@ certificate for `mqtt.meshfiredetection.org`, open `8883/tcp`, move gateways to
 - **Health:** point an external uptime monitor at
   `https://api.meshfiredetection.org/health`. It returns 503 when the database
   or broker connection is down.
+- **Discord operations alerts:** see the [optional forwarder runbook](DISCORD-ALERTS.md)
+  for channel setup, credentials, enablement, and rollback.
 - **Rollback:** run Deploy by hand with the previous tag
   (`gh workflow run deploy.yml -f tag=vX.Y.Z`). Without GitHub,
   `ln -sfn /opt/mesh-backend/releases/<previous> /opt/mesh-backend/current`

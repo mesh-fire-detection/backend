@@ -503,10 +503,9 @@ channel table so adding them later needs no restructuring.
 
 ## Event log
 
-A short, structured record of the system's health (#36), for admins and,
-later, an alerting agent that tells them when something needs attention. It is
-not how users hear about fires: fire-rule alerts reach the people on a node by
-a separate, future notification feature.
+A short, structured record of system health (#36) for admins and the optional
+Discord operations forwarder. Fire-rule alerts for the people on a node belong
+to a separate, future notification feature.
 
 Two logs, each for one job. The **process log** (journald on the server) keeps
 every occurrence in detail, stack traces included, and is read over SSH to find
@@ -527,8 +526,7 @@ registered.
 or exact positions (IDs instead); readings or packet contents; anything that
 happens all the time, such as accepted packets and duplicates; and any text a
 stranger controls, such as node names or MQTT topics. Only codes and IDs are
-written, because an AI agent will read this and free text is where an
-injected instruction would hide.
+written so the feed can be read safely by other tools.
 
 Things that repeat are counted and written as one event per kind every five
 minutes, so a misconfigured gateway sending thousands of packets is one row,
@@ -538,6 +536,14 @@ not thousands.
 scheduled job: the one exception to keeping everything, made because the
 droplet's disk is small and an old health event has no use. At a few hundred
 events a day that is about 10 MB.
+
+### Discord operations alerts
+
+The optional droplet-local forwarder applies fixed rules to a read-only
+projection of the event log and the local `/health` status. It uses a
+credential scoped to the projection and a webhook scoped to one private
+Discord channel. The channel receives fixed labels and aggregate counts.
+See the [operator runbook](DISCORD-ALERTS.md) for signals and delivery behavior.
 
 ## Website contract
 
