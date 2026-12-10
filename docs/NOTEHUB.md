@@ -133,8 +133,11 @@ envelopes in a list (#81):
 ```
 
 One to 64 envelopes, each under the same rules as version 1, within the 64 KiB
-request limit. Order does not matter: the backend stores a Note's packets
-oldest first, by when the gateway heard each one. Do not send `"max"` with
+request limit. The backend stores a Note's packets oldest first, by when the
+gateway heard each one; packets heard at the same moment keep their order in
+the list. Order decides one case only: two packets with the same sender,
+packet ID and heard time but different contents, where the first is stored
+and the second rejected as a reused ID. Do not send `"max"` with
 `"sync": true`: Notecard then reads `max` as a sync threshold and waits for that
 many pending Notes.
 

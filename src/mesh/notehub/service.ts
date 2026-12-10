@@ -46,13 +46,21 @@ function heardAt(heardTime: number | undefined, capturedAt: Date, receivedAt: Da
     return new Date(Math.min(at, receivedAt.getTime()))
 }
 
-/** Decode one base64 envelope; only encrypted telemetry on our key is accepted. */
-function decodeTelemetry(envelope: string, channelKey: Buffer) {
+/**
+ * Decode one base64 envelope; only encrypted telemetry on our key is accepted.
+ * An envelope naming another gateway is `forbidden` whatever its payload, even
+ * one that does not decrypt: identity is checked before content.
+ */
+function decodeTelemetry(envelope: string, channelKey: Buffer, gatewayNodeNum: number) {
     const bytes = Buffer.from(envelope, 'base64')
     if (bytes.length > 4096 || bytes.toString('base64') !== envelope) {
         throw new DomainError('bad_request', 'Invalid envelope encoding or size')
     }
     const decoded = decodeEnvelope(bytes, channelKey)
+    const named = decoded.ok ? decoded.packet.gatewayNodeNum : decoded.gatewayNodeNum
+    if (named !== undefined && named !== gatewayNodeNum) {
+        throw new DomainError('forbidden', 'Envelope gateway does not match Notecard')
+    }
     if (!decoded.ok || decoded.packet.payload.kind !== 'telemetry') {
         throw new DomainError('bad_request', 'Expected encrypted telemetry envelope')
     }
@@ -88,6 +96,14 @@ export function createNotehubService(deps: {
             throw new DomainError('forbidden', 'Gateway is not enabled for Notehub')
         }
         return { gateway, node }
+    }
+
+    const enabledSender = (packet: Packet) => {
+        const sender = nodeRepo.findByNodeNum(packet.fromNodeNum)
+        if (sender?.enabled !== true) {
+            throw new DomainError('forbidden', 'Sender is not registered and enabled')
+        }
+        return sender
     }
 
     /** One packet skipped inside a packed Note; the rest of the Note is stored. */
@@ -128,25 +144,12 @@ export function createNotehubService(deps: {
                 transact(() => {
                     const { gateway, node: gatewayNode } = gatewayFor(gatewayId)
 
-                    const checkGateway = (packet: Packet) => {
-                        // Identity, not content: a mismatch rejects the whole delivery.
-                        if (packet.gatewayNodeNum !== gatewayNode.nodeNum) {
-                            throw new DomainError(
-                                'forbidden',
-                                'Envelope gateway does not match Notecard'
-                            )
-                        }
-                    }
+                    const decode = (envelope: string) =>
+                        decodeTelemetry(envelope, key, gatewayNode.nodeNum)
 
                     /** Store one packet; returns whether it was new. */
                     const storeOne = (packet: Packet, capturedAt: Date) => {
-                        const sender = nodeRepo.findByNodeNum(packet.fromNodeNum)
-                        if (sender?.enabled !== true) {
-                            throw new DomainError(
-                                'forbidden',
-                                'Sender is not registered and enabled'
-                            )
-                        }
+                        const sender = enabledSender(packet)
                         const sourceTime = packet.sourceTime ?? 0
                         const recordedAt = heardAt(packet.heardTime, capturedAt, receivedAt)
                         const sourceHash = sourceTime > 0 ? packet.sourceHash : undefined
@@ -213,13 +216,15 @@ export function createNotehubService(deps: {
                                     'Event ID was reused with different content'
                                 )
                             }
+                            // A version 1 retry still needs its sender enabled, as before
+                            // packing; a packed Note's skipped senders were counted then.
+                            if (event.body.version === 1) enabledSender(decode(event.body.envelope))
                             duplicates += envelopes.length
                             continue
                         }
                         if (event.body.version === 1) {
                             // One packet: anything wrong with it rejects the delivery, as before.
-                            const packet = decodeTelemetry(event.body.envelope, key)
-                            checkGateway(packet)
+                            const packet = decode(event.body.envelope)
                             if (storeOne(packet, capturedAt)) inserted++
                             else duplicates++
                         } else {
@@ -228,14 +233,18 @@ export function createNotehubService(deps: {
                             const packets: Packet[] = []
                             for (const envelope of envelopes) {
                                 try {
-                                    packets.push(decodeTelemetry(envelope, key))
+                                    packets.push(decode(envelope))
                                 } catch (error) {
-                                    if (!(error instanceof DomainError)) throw error
+                                    // A packet naming another gateway rejects the delivery.
+                                    if (
+                                        !(error instanceof DomainError) ||
+                                        error.kind === 'forbidden'
+                                    )
+                                        throw error
                                     rejected++
                                     noteRejected(gatewayId, error.kind)
                                 }
                             }
-                            for (const packet of packets) checkGateway(packet)
                             // Oldest first, so a later packet is never stored as older
                             // than one already heard in the same Note.
                             const heard = (packet: Packet) =>

@@ -124,8 +124,8 @@ The following decisions were approved on October 23, 2026:
   in the future or over a year old are skipped too. Each row records who sent it.
 - Readings heard more than 60 minutes before receipt, and readings older than
   the sender's last-heard time, are history-only. (Changed on December 10, 2026
-  from five minutes: a gateway now sends its queue every 30 minutes (#81), so a
-  current reading routinely arrives up to half an hour after it was heard. An
+  from five minutes: a gateway that sends its queue every 30 minutes (#81,
+  firmware under test on n-0006) makes a current reading routinely arrive up to half an hour after it was heard. An
   hour matches the longest cellular delay the status lines allow.) They cannot change the live
   battery value or live alerts, including later rule duration calculations.
   Every accepted packet moves last-heard to when it was heard, if that is
@@ -135,9 +135,12 @@ The following decisions were approved on October 23, 2026:
   and reports inserted packets, duplicates and rejected packets. Invalid
   batches write nothing. Inside a version 2 Note (up to 64 envelopes), a packet
   that does not decode, or whose sender is unknown or disabled, or whose packet
-  ID was reused, is skipped and counted as rejected so it cannot hold back the
+  ID was reused with different content, is skipped and counted as rejected so it cannot hold back the
   rest of the mesh; an envelope naming another gateway rejects the whole
-  delivery. A packed Note's packets are stored oldest first.
+  delivery, whatever its payload. A packed Note's packets are stored oldest
+  first. A retried Note reports its packets as duplicates, including any that
+  were skipped the first time; the `notehub.rejected` tally from the first
+  delivery is the record of those.
   Database failures return a retryable 503. Store before evaluating alerts.
 - Keep event IDs and content hashes permanently. Reuse of an event ID with
   changed content returns 409. For timestamped telemetry, fingerprint the

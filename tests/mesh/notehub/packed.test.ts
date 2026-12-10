@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { readings } from '#src/shared/db/schema'
 import { type Harness } from '#tests/support/harness'
 import { deliver, notehubEvent, notehubHarness } from '#tests/support/notehub'
+import { PortNum } from '#tests/support/packets'
 import { ADMIN } from '#tests/support/seed'
 
 type PacketOptions = Parameters<typeof notehubEvent>[1]
@@ -57,6 +58,35 @@ describe('Notehub packed Notes', () => {
         const response = await deliver(h, packedEvent(h, [{ id: 1 }, { id: 2, gateway: STRANGER }]))
         expect(response.status).toBe(403)
         expect(h.db.select().from(readings).all()).toHaveLength(0)
+    })
+
+    it('rejects the whole Note when a packet that is not telemetry names another gateway', async () => {
+        const h = notehubHarness()
+        const response = await deliver(
+            h,
+            packedEvent(h, [{ id: 1 }, { id: 2, gateway: STRANGER, portnum: PortNum.POSITION_APP }])
+        )
+        expect(response.status).toBe(403)
+        expect(h.db.select().from(readings).all()).toHaveLength(0)
+    })
+
+    it('skips a packet that is not telemetry from this gateway', async () => {
+        const h = notehubHarness()
+        const response = await deliver(
+            h,
+            packedEvent(h, [{ id: 1 }, { id: 2, portnum: PortNum.POSITION_APP }])
+        )
+        expect(await response.json()).toEqual({ inserted: 1, duplicates: 0, rejected: 1 })
+    })
+
+    it('still refuses a version 1 retry once its sender is disabled', async () => {
+        const h = notehubHarness()
+        const event = notehubEvent(h)
+        const first = await deliver(h, event)
+        expect(first.status).toBe(200)
+        h.services.nodes.update('sen-01', { enabled: false }, ADMIN)
+        const retry = await deliver(h, event)
+        expect(retry.status).toBe(403)
     })
 
     it('counts packets already delivered one per Note as duplicates', async () => {

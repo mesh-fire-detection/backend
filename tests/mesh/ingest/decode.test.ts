@@ -155,6 +155,8 @@ describe('decodeEnvelope', () => {
         expect(decodeEnvelope(plaintext, CHANNEL_KEY)).toEqual({
             ok: false,
             reason: 'not_encrypted',
+            // The envelope was readable, so the gateway it names is known.
+            gatewayNodeNum: base.gateway,
         })
         expect(decodeEnvelope(wrongKey, CHANNEL_KEY).ok).toBe(false)
         expect(decodeEnvelope(new Uint8Array([0xff, 0x01, 0x02]), CHANNEL_KEY)).toEqual({
