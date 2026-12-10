@@ -135,4 +135,42 @@ describe('Discord forwarder', () => {
         expect(f.readFeed).toHaveBeenLastCalledWith(20)
         expect(f.post.mock.lastCall?.[0]).toContain('MQTT broker disconnected: 1')
     })
+
+    it('retains a confirmed delivery and its cooldown in memory if the checkpoint fails', async () => {
+        const f = fixture()
+        const tick = f.restart()
+        f.readFeed.mockResolvedValueOnce({ events: [], next: 20 })
+        await tick()
+        f.readFeed.mockResolvedValueOnce({
+            events: [{ id: 21, type: 'broker.disconnected' }],
+            next: 21,
+        })
+        const diskFull = () => {
+            throw new Error('Disk full')
+        }
+        f.post.mockImplementationOnce(() => {
+            f.save.mockImplementationOnce(diskFull).mockImplementationOnce(diskFull)
+            return Promise.resolve(null)
+        })
+        await expect(tick()).rejects.toThrow('Disk full')
+        expect(f.saved().pending['broker.disconnected']).toBe(1)
+
+        f.advance(1)
+        await expect(tick()).rejects.toThrow('Disk full')
+        expect(f.post).toHaveBeenCalledTimes(1)
+        await tick()
+        expect(f.saved().pending['broker.disconnected']).toBe(0)
+        expect(f.saved().nextPostAt).toBe(15 * MS_PER_MINUTE)
+
+        f.readFeed.mockResolvedValueOnce({ events: [{ id: 22, type: 'gateway.silent' }], next: 22 })
+        f.advance(13)
+        await tick()
+        expect(f.post).toHaveBeenCalledTimes(1)
+        f.advance(1)
+        await tick()
+        expect(f.post).toHaveBeenCalledTimes(2)
+        expect(f.post).toHaveBeenLastCalledWith(
+            'MFD backend operations\n- Gateway silence detected: 1'
+        )
+    })
 })

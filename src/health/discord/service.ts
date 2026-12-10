@@ -36,10 +36,12 @@ export function createForwarder(deps: {
     readonly post: (content: string) => Promise<number | null>
 }) {
     let state = deps.initial
+    let savedState = state
     let failedHealthChecks = 0
 
     const checkpoint = (next: ForwarderState): void => {
         deps.save(next)
+        savedState = next
         state = next
     }
 
@@ -64,7 +66,7 @@ export function createForwarder(deps: {
             }
         }
         // Commit the cursor and its pending signals together before attempting delivery.
-        if (next !== state) checkpoint(next)
+        if (next !== savedState) checkpoint(next)
 
         const content = discordContent(state.pending)
         const now = deps.now()
@@ -74,11 +76,13 @@ export function createForwarder(deps: {
         checkpoint({ ...state, nextPostAt: now + RETRY_INTERVAL })
         const retryAfter = await deps.post(content)
         if (retryAfter === null) {
-            checkpoint({
+            // A confirmed delivery stays acknowledged in this process even if the disk is full.
+            state = {
                 ...state,
                 pending: PendingSignalsSchema.parse({}),
                 nextPostAt: deps.now() + MIN_POST_INTERVAL,
-            })
+            }
+            checkpoint(state)
         } else if (retryAfter > RETRY_INTERVAL) {
             checkpoint({ ...state, nextPostAt: deps.now() + retryAfter })
         }

@@ -25,6 +25,11 @@ queues after about a minute. The health rule also covers an MQTT connection
 that never comes up if `/health` stays degraded. An initial outage can queue
 even before the first successful event-feed read.
 
+The probe uses `http://127.0.0.1:3000/health`, matching the standard backend
+deployment with `PORT=3000`. The forwarder does not load the backend's
+environment, so changing `PORT` does not move the probe. Use the standard
+backend port when enabling the unit.
+
 The rejection threshold is a starting point to suppress isolated failures. It
 uses individual tallies because the backend already groups occurrences when it
 flushes them. Counts across reasons or flushes, ordinary duplicates, and
@@ -66,11 +71,16 @@ own availability require independent monitoring.
   those counts only after Discord confirms success (`wait=true`). New signals
   are coalesced during retry and cooldown. A successful message starts a
   15-minute cooldown. Failures retry after one minute, or later if Discord's
-  429 `Retry-After` asks for more time. A timeout or crash after Discord accepted
-  a message can cause a duplicate. If the state file cannot be written, the
-  cycle reports a journal error and keeps its previous durable checkpoint.
+  429 `Retry-After` asks for more time. If writing the confirmation fails, the
+  running service clears the delivered counts and starts the cooldown in
+  memory. Later cycles retry the save even when there are no new signals.
+  A timeout or a crash after Discord accepts a message and before the
+  confirmation is saved can cause a duplicate.
 
 ## Enable after an approved release deploys
+
+Have the other backend code owner review the manual production setup before
+activating the optional unit.
 
 1. In Discord, create a private text channel such as `#mfd-ops-alerts`. In
    **Edit Channel → Permissions**, grant **View Channel** only to the intended

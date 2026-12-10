@@ -40,6 +40,10 @@ which release it is running.
    runs `npm run check` on exactly that commit and deploys it. Afterwards,
    `https://api.meshfiredetection.org/health` reports the new version.
 
+   If the optional [Discord forwarder](DISCORD-ALERTS.md) is enabled, restart it
+   after the approved deploy with `sudo systemctl restart mesh-discord-alerts`
+   so it loads the released code.
+
 A **prerelease** never deploys.
 
 When a feature spans both repositories, release the backend first: the
