@@ -1,4 +1,4 @@
-import { asc, gt, lt } from 'drizzle-orm'
+import { asc, desc, gt, lt } from 'drizzle-orm'
 
 import { type Db } from '#src/shared/db/connection'
 import { events } from '#src/shared/db/schema'
@@ -20,6 +20,10 @@ export function createEventRepo(db: Db) {
                 .orderBy(asc(events.id))
                 .limit(limit)
                 .all()
+        },
+
+        latestId(): number {
+            return db.select({ id: events.id }).from(events).orderBy(desc(events.id)).get()?.id ?? 0
         },
 
         /** Deletes events older than `before`; returns how many. */

@@ -75,3 +75,23 @@ export const EventsQuerySchema = z
     })
     .strict()
 export type EventsQuery = z.infer<typeof EventsQuerySchema>
+
+export const REJECTION_ALERT_THRESHOLD = 10
+
+export const OperationalEventTypeSchema = z.enum([
+    'broker.disconnected',
+    'broker.subscribe_failed',
+    'gateway.silent',
+    'ingest.rejected',
+    'notehub.rejected',
+] satisfies EventType[])
+
+const OperationalEventSchema = z.strictObject({
+    id: z.int().positive(),
+    type: OperationalEventTypeSchema,
+})
+export const OperationalPageSchema = z.strictObject({
+    events: z.array(OperationalEventSchema).max(500),
+    next: z.int().nonnegative(),
+})
+export type OperationalPage = z.infer<typeof OperationalPageSchema>

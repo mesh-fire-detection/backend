@@ -445,6 +445,13 @@ See `DEPLOYMENT.md` for the runbook.
 - **Backups:** Litestream streams SQLite to object storage (Cloudflare R2 or
   Backblaze B2). A restore is tested before launch.
 - **Monitoring:** an external uptime check on `/health` (503 when failing).
+- **Optional operations alerts:** a separate systemd process polls `/health`
+  and the backend's scoped event projection at `127.0.0.1:3001/events`.
+  The listener exposes only qualifying event types, their numeric IDs, and
+  a cursor. A dedicated bearer grants read access only to that listener.
+  The forwarder stores its cursor, pending counts, and retry timing in its
+  own systemd state directory, and posts summaries to Discord. See the
+  [Discord alerts runbook](DISCORD-ALERTS.md) for access and enablement.
 - **Deploys:** GitHub Actions runs `npm run check`, then `npm run check:runtime`
   against the compiled entry point with a temporary SQLite database and MQTT
   disabled. It verifies health, the empty network feed, and clean SIGTERM
@@ -466,6 +473,7 @@ See `DEPLOYMENT.md` for the runbook.
 | `PORT`, `HOST`                               | HTTP listen address (default `127.0.0.1:3000`)                                              |
 | `LOG_LEVEL`                                  | pino level (default `info`)                                                                 |
 | `DATABASE_PATH`                              | SQLite file path                                                                            |
+| `DISCORD_ALERT_FEED_TOKEN_FILE`              | Optional file containing the scoped token for the dedicated loopback listener               |
 | `DEV_CONSOLE`                                | Mounts the API console at `/dev` (default off; development only)                            |
 | `MQTT_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | Subscriber connection; unset `MQTT_URL` disables MQTT ingest                                |
 | `MQTT_TOPIC`                                 | e.g. `"msh/US/2/e/#"` (quote it in env files)                                               |

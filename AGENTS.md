@@ -47,6 +47,8 @@ src/
     db/         connection, Drizzle schema, migrations runner
     http/       error handling, validation, rate limits
   health/       GET /health
+    events/     structured operations event log
+    discord/    local operations alert forwarder
   users/        accounts and invites
   mesh/
     nodes/      registration and node admin

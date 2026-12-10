@@ -21,6 +21,7 @@ const EnvSchema = z
             .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
             .default('info'),
         DATABASE_PATH: z.string().min(1).default('data/mesh.db'),
+        DISCORD_ALERT_FEED_TOKEN_FILE: optionalText,
 
         /** Serves the API console at /dev. Never enable on a public host. */
         DEV_CONSOLE: z.stringbool().default(false),

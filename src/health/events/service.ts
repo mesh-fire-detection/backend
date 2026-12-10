@@ -6,6 +6,9 @@ import {
     EventSchema,
     type EventsQuery,
     type EventType,
+    type OperationalPage,
+    OperationalEventTypeSchema,
+    REJECTION_ALERT_THRESHOLD,
     type Subject,
 } from '#src/health/events/schema'
 import { type Logger } from '#src/shared/logger'
@@ -183,6 +186,23 @@ export function createEventLog(deps: {
 
         list(query: EventsQuery): Event[] {
             return repo.listAfter(query.after, query.limit).map((row) => toEvent(row))
+        },
+
+        operationalPage(after: number | undefined): OperationalPage {
+            if (after === undefined) return { events: [], next: repo.latestId() }
+
+            const rows = repo.listAfter(after, 500)
+            const events = rows.flatMap((row) => {
+                const type = OperationalEventTypeSchema.safeParse(row.type)
+                if (!type.success) return []
+                const rejection =
+                    type.data === 'ingest.rejected' || type.data === 'notehub.rejected'
+                return rejection &&
+                    (row.subjectKind !== 'gateway' || row.count < REJECTION_ALERT_THRESHOLD)
+                    ? []
+                    : [{ id: row.id, type: type.data }]
+            })
+            return { events, next: rows.at(-1)?.id ?? after }
         },
     }
 }

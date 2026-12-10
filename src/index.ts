@@ -7,6 +7,7 @@ import { startJobs } from '#src/app/jobs'
 import { createRuntime } from '#src/app/runtime'
 import { createApp } from '#src/app/server'
 import { APP_VERSION } from '#src/app/version'
+import { startDiscordFeed } from '#src/health/discord/routes'
 import { startSubscriber, type Subscriber } from '#src/mesh/ingest/subscriber'
 import { closeDatabase } from '#src/shared/db/connection'
 import { createLogger } from '#src/shared/logger'
@@ -60,10 +61,15 @@ try {
         // The version, so every deploy shows in the event log.
         services.events.record('server.started', { details: { version: APP_VERSION } })
     })
+    const stopDiscordFeed =
+        env.DISCORD_ALERT_FEED_TOKEN_FILE === undefined
+            ? undefined
+            : startDiscordFeed(services.events, env.DISCORD_ALERT_FEED_TOKEN_FILE, logger)
 
     const shutdown = (signal: NodeJS.Signals): void => {
         logger.info({ signal }, 'shutting down')
         stopJobs()
+        stopDiscordFeed?.()
         services.events.record('server.stopping', { details: { signal } })
         // Counts not yet written would otherwise be lost with the process.
         services.events.flush()
