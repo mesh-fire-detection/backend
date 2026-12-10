@@ -9,14 +9,15 @@ Notable changes to the backend, by release. How releases are cut is in
 
 No migrations; rolling back to 0.8.1 by redeploying is safe (0.9.0 was never
 deployed on its own; this release ships it too, so read its section below).
-Nothing changes in production until `DISCORD_ALERT_FEED_TOKEN_FILE` is set and
-the forwarder is enabled by hand ([DISCORD-ALERTS.md](DISCORD-ALERTS.md)).
+The 0.9.0 changes take effect on deploy. The scoped event feed starts only once
+`DISCORD_ALERT_FEED_TOKEN_FILE` is set, and Discord summaries are sent only
+once the forwarder is also enabled by hand ([DISCORD-ALERTS.md](DISCORD-ALERTS.md)).
 
 ### Added
 
 - **Discord operations alerts** (#84): an optional systemd forwarder on the
   droplet applies fixed rules (MQTT disconnect or subscribe failure, gateway
-  silence, 10 or more rejections from one gateway in a flush, three failing
+  silence, a single rejection tally for one gateway reaching 10, three failing
   local `/health` probes) and posts rate-limited summaries of fixed labels and
   counts to one private Discord channel through a webhook.
 - **Scoped event feed**: when `DISCORD_ALERT_FEED_TOKEN_FILE` is set, the
