@@ -5,7 +5,29 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+## 0.10.0 — 2026-12-10
+
+No migrations; rolling back to 0.8.1 by redeploying is safe (0.9.0 was never
+deployed on its own; this release ships it too, so read its section below).
+The 0.9.0 changes take effect on deploy. The scoped event feed starts only once
+`DISCORD_ALERT_FEED_TOKEN_FILE` is set, and Discord summaries are sent only
+once the forwarder is also enabled by hand ([DISCORD-ALERTS.md](DISCORD-ALERTS.md)).
+
+### Added
+
+- **Discord operations alerts** (#84): an optional systemd forwarder on the
+  droplet applies fixed rules (MQTT disconnect or subscribe failure, gateway
+  silence, a single rejection tally for one gateway reaching 10, three failing
+  local `/health` probes) and posts rate-limited summaries of fixed labels and
+  counts to one private Discord channel through a webhook.
+- **Scoped event feed**: when `DISCORD_ALERT_FEED_TOKEN_FILE` is set, the
+  backend serves a loopback-only listener at `127.0.0.1:3001/events` that
+  returns qualifying event IDs, types and a cursor to that token's bearer, and
+  nothing else.
+
 ## 0.9.0 — 2026-12-10
+
+Never published as its own release; it ships in 0.10.0.
 
 No migrations; rolling back to 0.8.1 by redeploying is safe, but a gateway
 running packing firmware then gets 400 for its version 2 Notes.
