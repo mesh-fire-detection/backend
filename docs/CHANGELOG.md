@@ -5,6 +5,11 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+## 0.9.0 — 2026-12-10
+
+No migrations; rolling back to 0.8.1 by redeploying is safe, but a gateway
+running packing firmware then gets 400 for its version 2 Notes.
+
 ### Added
 
 - **Packed Notehub Notes** (#81): `POST /v1/ingest/notehub` accepts a version 2
