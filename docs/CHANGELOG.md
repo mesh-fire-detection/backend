@@ -5,6 +5,22 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+### Added
+
+- **Packed Notehub Notes** (#81): `POST /v1/ingest/notehub` accepts a version 2
+  Note body, `{ "version": 2, "envelopes": [...] }`, with up to 64 envelopes, so
+  a cellular gateway can send its whole queue as one Notehub event. A packet in
+  it that does not decode, or whose sender is not enabled, or whose packet ID
+  was reused, is skipped and counted; the rest are stored, oldest first. The
+  response adds `rejected`. Version 1 Notes are unchanged.
+
+### Changed
+
+- **Live window for Notehub readings is 60 minutes**, up from 5: a reading
+  heard up to an hour before it arrives still updates the live battery value
+  and live alerts. A gateway that sends every 30 minutes would otherwise make
+  nearly every reading history-only.
+
 ## 0.8.1 — 2026-12-04
 
 No migrations; rolling back to 0.8.0 by redeploying is safe. Nothing changes

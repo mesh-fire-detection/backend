@@ -92,9 +92,9 @@ MQTT broker using Meshtastic's built-in MQTT module.
 The backend provides an opt-in `POST /v1/ingest/notehub` adapter for cellular
 gateways using Blues Notecard and Notehub. Gateway firmware must queue the
 original encrypted Meshtastic ServiceEnvelope in an untemplated `mesh.qos`
-Note's body using the [version 1 contract](NOTEHUB.md). The firmware transport
-and real hardware delivery remain follow-up work; implementing this adapter
-does not establish a working cellular gateway.
+Note's body using the [version 1 contract](NOTEHUB.md), or pack its queue into
+one Note with version 2: many envelopes in one Notehub event, since Notehub
+charges per event (#81).
 
 The following decisions were approved on October 23, 2026:
 
@@ -122,14 +122,25 @@ The following decisions were approved on October 23, 2026:
   is skipped: the same sensor time, or the same value within two minutes, which is
   how one packet heard by a gateway too looks when the node's clock is unset. Times
   in the future or over a year old are skipped too. Each row records who sent it.
-- Readings heard more than five minutes before receipt, and readings older than
-  the sender's last-heard time, are history-only. They cannot change the live
+- Readings heard more than 60 minutes before receipt, and readings older than
+  the sender's last-heard time, are history-only. (Changed on December 10, 2026
+  from five minutes: a gateway that sends its queue every 30 minutes (#81,
+  firmware under test on n-0006) makes a current reading routinely arrive up to half an hour after it was heard. An
+  hour matches the longest cellular delay the status lines allow.) They cannot change the live
   battery value or live alerts, including later rule duration calculations.
   Every accepted packet moves last-heard to when it was heard, if that is
   later; last-heard never moves backward.
 - Accept one event or an atomic batch of up to 16, with a 64 KiB request limit
   and at most 4096 decoded bytes per envelope. A 200 response follows commit
-  and reports inserted packets and duplicates. Invalid batches write nothing.
+  and reports inserted packets, duplicates and rejected packets. Invalid
+  batches write nothing. Inside a version 2 Note (up to 64 envelopes), a packet
+  that does not decode, or whose sender is unknown or disabled, or whose packet
+  ID was reused with different content, is skipped and counted as rejected so it cannot hold back the
+  rest of the mesh; an envelope naming another gateway rejects the whole
+  delivery, whatever its payload. A packed Note's packets are stored oldest
+  first. A retried Note reports its packets as duplicates, including any that
+  were skipped the first time; the `notehub.rejected` tally from the first
+  delivery is the record of those.
   Database failures return a retryable 503. Store before evaluating alerts.
 - Keep event IDs and content hashes permanently. Reuse of an event ID with
   changed content returns 409. For timestamped telemetry, fingerprint the

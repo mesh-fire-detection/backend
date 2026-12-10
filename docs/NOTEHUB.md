@@ -114,6 +114,40 @@ Gateway power-loss buffering, full queues, recovery/backoff, batching latency,
 event cost, and power consumption still require firmware implementation and
 measurement. There is no backend-to-node configuration or command channel.
 
+## Firmware producer contract, version 2: a packed queue
+
+Notehub charges per event, and an event is one Note. A gateway may hold its
+queue and send it as one Note, for example every 30 minutes, with the same
+envelopes in a list (#81):
+
+```json
+{
+    "req": "note.add",
+    "file": "mesh.qos",
+    "body": {
+        "version": 2,
+        "envelopes": ["<base64-ServiceEnvelope>", "<base64-ServiceEnvelope>"]
+    },
+    "sync": true
+}
+```
+
+One to 64 envelopes, each under the same rules as version 1, within the 64 KiB
+request limit. The backend stores a Note's packets oldest first, by when the
+gateway heard each one; packets heard at the same moment keep their order in
+the list. Order decides one case only: two packets with the same sender,
+packet ID and heard time but different contents, where the first is stored
+and the second rejected as a reused ID. Do not send `"max"` with
+`"sync": true`: Notecard then reads `max` as a sync threshold and waits for that
+many pending Notes.
+
+Inside a version 2 Note, a packet that does not decode, or whose sender is not
+registered and enabled, or whose packet ID was reused with different content,
+is skipped, logged and counted as `notehub.rejected` with `scope: envelope`;
+the rest are stored, so one bad packet cannot block the mesh behind it. An
+envelope naming a gateway other than the Notecard's still rejects the whole
+delivery. Version 1 is unchanged: anything wrong rejects it.
+
 Notehub adds cloud metadata and sends this shape to the backend:
 
 ```json
@@ -159,7 +193,7 @@ Four clocks touch a packet, and each is kept for what it can prove:
 - The sensor's clock decides nothing. A node without GPS often has none, or a
   wrong one; it is kept as `measuredAt` to match the same reading across
   sources, and is never a reason to reject a delivery.
-- Readings heard more than five minutes before receipt, or earlier than the
+- Readings heard more than 60 minutes before receipt, or earlier than the
   sender's last-heard time, are history-only. They are available through the
   readings/metrics history APIs but do not change map battery state or live
   alerts. Every accepted packet moves last-heard to when it was heard, if that
@@ -177,11 +211,13 @@ Four clocks touch a packet, and each is kept for what it can prove:
 Successful delivery returns HTTP 200 after the database transaction commits:
 
 ```json
-{ "inserted": 1, "duplicates": 0 }
+{ "inserted": 1, "duplicates": 0, "rejected": 0 }
 ```
 
 Counts refer to packets/events, not individual metric rows. One PM packet can
-create multiple readings. A repeat can return `{ "inserted": 0, "duplicates": 1 }`.
+create multiple readings. A repeat can return `{ "inserted": 0, "duplicates": 1, "rejected": 0 }`.
+`rejected` counts packets skipped inside a version 2 Note; it is always 0 for
+version 1, which is rejected whole instead.
 
 | Status  | Meaning                                                                | Operator/client action                                     |
 | ------- | ---------------------------------------------------------------------- | ---------------------------------------------------------- |

@@ -31,6 +31,8 @@ export function notehubEvent(
         sourceTime?: number
         /** When the gateway heard it, by its clock; absent as when its clock is unset. */
         heardTime?: number
+        /** Another app's port, to send a packet that is not telemetry. */
+        portnum?: PortNum
     } = {}
 ) {
     const at = options.at ?? Math.floor(h.clock().getTime() / 1000)
@@ -61,7 +63,7 @@ export function notehubEvent(
         from: options.from ?? SENSOR_NODE,
         gateway: options.gateway ?? GATEWAY_NODE,
         id: options.id ?? 1,
-        portnum: PortNum.TELEMETRY_APP,
+        portnum: options.portnum ?? PortNum.TELEMETRY_APP,
         payload,
         ...(options.heardTime !== undefined && { rxTime: options.heardTime }),
         ...(options.encrypt !== undefined && { encrypt: options.encrypt }),

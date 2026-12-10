@@ -16,9 +16,18 @@ type DropReason =
 
 export type DecodeResult =
     | { readonly ok: true; readonly packet: MeshPacket }
-    | { readonly ok: false; readonly reason: DropReason }
+    | {
+          readonly ok: false
+          readonly reason: DropReason
+          /** The gateway the envelope names, when the envelope itself could be read. */
+          readonly gatewayNodeNum?: number
+      }
 
-const drop = (reason: DropReason): DecodeResult => ({ ok: false, reason })
+const drop = (reason: DropReason, gatewayNodeNum?: number): DecodeResult => ({
+    ok: false,
+    reason,
+    ...(gatewayNodeNum !== undefined && { gatewayNodeNum }),
+})
 
 /**
  * Meshtastic's AES-CTR nonce: the packet ID as a little-endian uint64, then
@@ -61,17 +70,17 @@ export function decodeEnvelope(bytes: Uint8Array, channelKey: Buffer): DecodeRes
     if (envelope === undefined || packet === undefined || gatewayNodeNum === undefined) {
         return drop('malformed_envelope')
     }
-    if (packet.payloadVariant.case !== 'encrypted') return drop('not_encrypted')
+    if (packet.payloadVariant.case !== 'encrypted') return drop('not_encrypted', gatewayNodeNum)
 
     const plaintext = meshCrypt(channelKey, packet.id, packet.from, packet.payloadVariant.value)
     const data = tryParse(() => fromBinary(Mesh.DataSchema, plaintext))
     // A wrong key yields noise that usually fails to parse or has no port.
     if (data === undefined || data.portnum === Portnums.PortNum.UNKNOWN_APP) {
-        return drop('undecryptable')
+        return drop('undecryptable', gatewayNodeNum)
     }
 
     const payload = tryParse(() => decodePayload(data))
-    if (payload === undefined) return drop('unsupported_payload')
+    if (payload === undefined) return drop('unsupported_payload', gatewayNodeNum)
 
     const heardDirectly = packet.hopStart > 0 && packet.hopStart === packet.hopLimit
     const result = MeshPacketSchema.safeParse({
@@ -102,5 +111,7 @@ export function decodeEnvelope(bytes: Uint8Array, channelKey: Buffer): DecodeRes
                 : null,
         payload,
     })
-    return result.success ? { ok: true, packet: result.data } : drop('invalid_packet')
+    return result.success
+        ? { ok: true, packet: result.data }
+        : drop('invalid_packet', gatewayNodeNum)
 }

@@ -19,7 +19,7 @@ describe('Notehub route', () => {
             session: 'ignored metadata',
         })
         expect(response.status).toBe(200)
-        expect(await response.json()).toEqual({ inserted: 1, duplicates: 0 })
+        expect(await response.json()).toEqual({ inserted: 1, duplicates: 0, rejected: 0 })
         const user = await h.signInAs('user')
         const history = await h.request('/v1/nodes/sen-01/readings', { cookie: user.cookie })
         expect(await history.json()).toMatchObject({
@@ -126,6 +126,17 @@ describe('Notehub route', () => {
             Array.from({ length: 17 }, () => event),
             { ...event, file: 'other.qo' },
             { ...event, body: { ...event.body, version: 2 } },
+            { ...event, body: { version: 2, envelopes: [] } },
+            { ...event, body: { version: 2, envelopes: ['not base64'] } },
+            { ...event, body: { version: 2, envelopes: [event.body.envelope], envelope: 'x' } },
+            {
+                ...event,
+                body: {
+                    version: 2,
+                    envelopes: Array.from({ length: 65 }, () => event.body.envelope),
+                },
+            },
+            { ...event, body: { ...event.body, version: 3 } },
             { ...event, body: { ...event.body, envelope: 'not base64' } },
             notehubEvent(h, { encrypt: false }),
             notehubEvent(h, { key: Buffer.alloc(16, 99) }),

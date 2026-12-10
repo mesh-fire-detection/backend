@@ -65,7 +65,10 @@ packet rows have a null hash; clockless cross-path deduplication retains the
 24-hour limitation. No records are automatically pruned.
 
 The adapter accepts a single event or an atomic batch of 16, with a 64 KiB body
-limit and 4096-byte envelope limit. It returns 200 with `{ inserted, duplicates }`,
+limit and 4096-byte envelope limit. A version 2 Note carries a gateway's packed
+queue, up to 64 envelopes in one Notehub event; a packet in it that does not
+decode or whose sender is not enabled is skipped and counted, and the rest are
+stored. It returns 200 with `{ inserted, duplicates, rejected }`,
 400 for invalid data, 401 for missing/invalid credentials, 403 for identity or
 enablement failures, 409 for conflicting identities, 413 for request size, and
 503 for disabled ingest or storage failure. Retries cannot partially commit.

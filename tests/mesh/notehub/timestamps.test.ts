@@ -21,7 +21,7 @@ describe('Notehub time and live alerts', () => {
             },
             viewer
         )
-        const captured = Math.floor(h.clock().getTime() / 1000) - 3600
+        const captured = Math.floor(h.clock().getTime() / 1000) - 90 * 60
         const delayed = await deliver(h, [
             notehubEvent(h, { at: captured }),
             notehubEvent(h, { id: 2, at: captured, battery: 5 }),
@@ -68,7 +68,7 @@ describe('Notehub time and live alerts', () => {
             },
             viewer
         )
-        await deliver(h, notehubEvent(h, { at: Math.floor(h.clock().getTime() / 1000) - 1200 }))
+        await deliver(h, notehubEvent(h, { at: Math.floor(h.clock().getTime() / 1000) - 2 * 3600 }))
         await deliver(h, notehubEvent(h, { id: 2 }))
         expect(h.services.alerts.list({}, viewer)).toHaveLength(0)
         h.advance(600_000)
@@ -153,16 +153,29 @@ describe('Notehub time and live alerts', () => {
         )
     })
 
-    it("keeps a packet that waited in the gateway's queue as history, heard when it was heard", async () => {
+    it("keeps a packet from the gateway's 30-minute queue live, heard when it was heard", async () => {
         const h = notehubHarness()
         const at = Math.floor(h.clock().getTime() / 1000)
         await deliver(h, notehubEvent(h, { heardTime: at - 1200 }))
         expect(h.db.select().from(readings).get()).toMatchObject({
             recordedAt: new Date((at - 1200) * 1000),
-            liveEligible: false,
+            liveEligible: true,
         })
         expect(h.services.nodes.get('sen-01', ADMIN).lastHeardAt).toBe(
             new Date((at - 1200) * 1000).toISOString()
+        )
+    })
+
+    it('keeps a packet that waited out an outage as history, heard when it was heard', async () => {
+        const h = notehubHarness()
+        const at = Math.floor(h.clock().getTime() / 1000)
+        await deliver(h, notehubEvent(h, { heardTime: at - 2 * 3600 }))
+        expect(h.db.select().from(readings).get()).toMatchObject({
+            recordedAt: new Date((at - 2 * 3600) * 1000),
+            liveEligible: false,
+        })
+        expect(h.services.nodes.get('sen-01', ADMIN).lastHeardAt).toBe(
+            new Date((at - 2 * 3600) * 1000).toISOString()
         )
     })
 
