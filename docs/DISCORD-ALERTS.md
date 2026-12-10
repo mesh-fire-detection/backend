@@ -73,7 +73,9 @@ own availability require independent monitoring.
   15-minute cooldown. Failures retry after one minute, or later if Discord's
   429 `Retry-After` asks for more time. If writing the confirmation fails, the
   running service clears the delivered counts and starts the cooldown in
-  memory. Later cycles retry the save even when there are no new signals.
+  memory. A failed checkpoint also keeps probe transitions and longer retry
+  delays in memory. Later cycles retry the save even when there are no new
+  signals. The event cursor advances only when the associated counts are saved.
   A timeout or a crash after Discord accepts a message and before the
   confirmation is saved can cause a duplicate.
 

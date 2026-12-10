@@ -5,6 +5,10 @@ import { createForwarder } from '#src/health/discord/service'
 import { type OperationalPage } from '#src/health/events/schema'
 import { MS_PER_MINUTE } from '#src/shared/time'
 
+function diskFull(): never {
+    throw new Error('Disk full')
+}
+
 function fixture() {
     let now = 0
     let saved: ForwarderState = {
@@ -126,9 +130,7 @@ describe('Discord forwarder', () => {
             events: [{ id: 21, type: 'broker.disconnected' }],
             next: 21,
         })
-        f.save.mockImplementationOnce(() => {
-            throw new Error('Disk full')
-        })
+        f.save.mockImplementationOnce(diskFull)
         await expect(tick()).rejects.toThrow('Disk full')
         expect(f.post).not.toHaveBeenCalled()
         await tick()
@@ -145,9 +147,6 @@ describe('Discord forwarder', () => {
             events: [{ id: 21, type: 'broker.disconnected' }],
             next: 21,
         })
-        const diskFull = () => {
-            throw new Error('Disk full')
-        }
         f.post.mockImplementationOnce(() => {
             f.save.mockImplementationOnce(diskFull).mockImplementationOnce(diskFull)
             return Promise.resolve(null)
@@ -171,6 +170,101 @@ describe('Discord forwarder', () => {
         expect(f.post).toHaveBeenCalledTimes(2)
         expect(f.post).toHaveBeenLastCalledWith(
             'MFD backend operations\n- Gateway silence detected: 1'
+        )
+    })
+
+    it('rearms after a healthy probe whose checkpoint fails and counts the retried page once', async () => {
+        const f = fixture()
+        const tick = f.restart()
+        f.readFeed.mockResolvedValueOnce({ events: [], next: 20 })
+        f.checkHealth.mockResolvedValue(false)
+        await tick()
+        await tick()
+        await tick()
+        expect(f.post).toHaveBeenCalledTimes(1)
+        expect(f.saved().unhealthy).toBe(true)
+
+        const page = {
+            events: [{ id: 21, type: 'gateway.silent' }],
+            next: 21,
+        } satisfies OperationalPage
+        f.readFeed.mockResolvedValueOnce(page).mockResolvedValueOnce(page)
+        f.checkHealth.mockResolvedValueOnce(true)
+        f.save.mockImplementationOnce(diskFull)
+        await expect(tick()).rejects.toThrow('Disk full')
+        expect(f.saved().after).toBe(20)
+        expect(f.saved().unhealthy).toBe(true)
+
+        await tick()
+        expect(f.readFeed).toHaveBeenLastCalledWith(20)
+        expect(f.saved().after).toBe(21)
+        expect(f.saved().unhealthy).toBe(false)
+        await tick()
+        f.advance(15)
+        await tick()
+        expect(f.post).toHaveBeenCalledTimes(2)
+        expect(f.post).toHaveBeenLastCalledWith(
+            'MFD backend operations\n- Gateway silence detected: 1\n- Backend health check failed three times in a row: 1'
+        )
+    })
+
+    it('keeps an outage whose checkpoint fails even when the backend recovers before the next save', async () => {
+        const f = fixture()
+        const tick = f.restart()
+        f.readFeed.mockResolvedValueOnce({ events: [], next: 20 })
+        f.checkHealth.mockResolvedValue(false)
+        await tick()
+        await tick()
+
+        const page = {
+            events: [{ id: 21, type: 'gateway.silent' }],
+            next: 21,
+        } satisfies OperationalPage
+        f.readFeed
+            .mockResolvedValueOnce(page)
+            .mockResolvedValueOnce(page)
+            .mockResolvedValueOnce(page)
+        f.save.mockImplementationOnce(diskFull).mockImplementationOnce(diskFull)
+        await expect(tick()).rejects.toThrow('Disk full')
+        await expect(tick()).rejects.toThrow('Disk full')
+        expect(f.saved().after).toBe(20)
+        expect(f.post).not.toHaveBeenCalled()
+
+        f.checkHealth.mockResolvedValueOnce(true)
+        await tick()
+        expect(f.readFeed).toHaveBeenLastCalledWith(20)
+        expect(f.saved().after).toBe(21)
+        expect(f.saved().unhealthy).toBe(false)
+        expect(f.post).toHaveBeenCalledExactlyOnceWith(
+            'MFD backend operations\n- Gateway silence detected: 1\n- Backend health check failed three times in a row: 1'
+        )
+    })
+
+    it('honors a longer retry delay even when saving that delay fails', async () => {
+        const f = fixture()
+        const tick = f.restart()
+        f.readFeed.mockResolvedValueOnce({ events: [], next: 20 })
+        await tick()
+        f.readFeed.mockResolvedValueOnce({
+            events: [{ id: 21, type: 'broker.disconnected' }],
+            next: 21,
+        })
+        f.post.mockImplementationOnce(() => {
+            f.save.mockImplementationOnce(diskFull)
+            return Promise.resolve(2 * MS_PER_MINUTE)
+        })
+        await expect(tick()).rejects.toThrow('Disk full')
+        expect(f.saved().nextPostAt).toBe(MS_PER_MINUTE)
+
+        f.advance(1)
+        await tick()
+        expect(f.post).toHaveBeenCalledTimes(1)
+        expect(f.saved().nextPostAt).toBe(2 * MS_PER_MINUTE)
+        f.advance(1)
+        await tick()
+        expect(f.post).toHaveBeenCalledTimes(2)
+        expect(f.post).toHaveBeenLastCalledWith(
+            'MFD backend operations\n- MQTT broker disconnected: 1'
         )
     })
 })

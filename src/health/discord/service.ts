@@ -51,19 +51,23 @@ export function createForwarder(deps: {
         failedHealthChecks = healthy
             ? 0
             : Math.min(HEALTH_FAILURE_THRESHOLD, failedHealthChecks + 1)
+        // Keep probe transitions in memory even if the next checkpoint fails.
+        if (healthy && state.unhealthy) state = { ...state, unhealthy: false }
+        if (failedHealthChecks === HEALTH_FAILURE_THRESHOLD && !state.unhealthy) {
+            state = {
+                ...state,
+                unhealthy: true,
+                pending: {
+                    ...state.pending,
+                    'health.failing': state.pending['health.failing'] + 1,
+                },
+            }
+        }
         let next = state
         if (page !== null && state.after !== page.next) {
             const pending = { ...state.pending }
             for (const { type } of page.events) pending[type] += 1
-            next = { ...next, after: page.next, pending }
-        }
-        if (healthy && state.unhealthy) next = { ...next, unhealthy: false }
-        if (failedHealthChecks === HEALTH_FAILURE_THRESHOLD && !state.unhealthy) {
-            next = {
-                ...next,
-                unhealthy: true,
-                pending: { ...next.pending, 'health.failing': next.pending['health.failing'] + 1 },
-            }
+            next = { ...state, after: page.next, pending }
         }
         // Commit the cursor and its pending signals together before attempting delivery.
         if (next !== savedState) checkpoint(next)
@@ -84,7 +88,8 @@ export function createForwarder(deps: {
             }
             checkpoint(state)
         } else if (retryAfter > RETRY_INTERVAL) {
-            checkpoint({ ...state, nextPostAt: deps.now() + retryAfter })
+            state = { ...state, nextPostAt: deps.now() + retryAfter }
+            checkpoint(state)
         }
     }
 }

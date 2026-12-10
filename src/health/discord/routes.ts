@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs'
 import { serve } from '@hono/node-server'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
+import { ZodError } from 'zod'
 
+import { safeErrorCode } from '#src/health/discord/diagnostics'
 import {
     FEED_HOST,
     FEED_PATH,
@@ -19,7 +21,7 @@ import { validate } from '#src/shared/http/validate'
 import { type Logger } from '#src/shared/logger'
 
 /** Served only on the dedicated loopback listener, outside the browser-session API. */
-export function discordFeed(events: EventLog, token: string) {
+export function discordFeed(events: EventLog, token: string, logger: Logger) {
     const expected = Buffer.from(FeedTokenSchema.parse(token), 'hex')
     const app = new Hono<AppEnv>()
     app.onError((error, c) => {
@@ -27,9 +29,14 @@ export function discordFeed(events: EventLog, token: string) {
         if (status === 401) {
             return c.json(errorBody('unauthorized', 'Valid event feed credential required'), 401)
         }
-        return status === 400
-            ? c.json(errorBody('bad_request', 'Invalid event cursor'), 400)
-            : c.json(errorBody('unavailable', 'Event feed unavailable'), 503)
+        if (status === 400) {
+            return c.json(errorBody('bad_request', 'Invalid event cursor'), 400)
+        }
+        logger.error(
+            { operation: 'read_feed', code: safeErrorCode(error) },
+            'Discord event feed unavailable'
+        )
+        return c.json(errorBody('unavailable', 'Event feed unavailable'), 503)
     })
     app.notFound((c) => c.json(errorBody('not_found', 'No such route'), 404))
 
@@ -56,22 +63,28 @@ export function discordFeed(events: EventLog, token: string) {
 }
 
 export function startDiscordFeed(events: EventLog, file: string, logger: Logger) {
+    let operation = 'load_feed_credential'
     try {
-        const app = discordFeed(events, readFileSync(file, 'utf8').trim())
+        const app = discordFeed(events, readFileSync(file, 'utf8').trim(), logger)
+        operation = 'listen_feed'
         const server = serve({
             fetch: app.fetch,
             hostname: FEED_HOST,
             port: FEED_PORT,
             overrideGlobalObjects: false,
         })
-        server.on('error', () => {
-            logger.error('Discord event feed listener failed')
+        server.on('error', (error) => {
+            logger.error(
+                { operation, code: safeErrorCode(error) },
+                'Discord event feed listener failed'
+            )
         })
         return () => {
             server.close()
         }
-    } catch {
-        logger.error('Discord event feed could not start; check its credential file')
+    } catch (error) {
+        const code = error instanceof ZodError ? 'INVALID_CREDENTIAL' : safeErrorCode(error)
+        logger.error({ operation, code }, 'Discord event feed could not start')
         return
     }
 }
