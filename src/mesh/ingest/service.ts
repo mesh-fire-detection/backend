@@ -137,8 +137,11 @@ export function createIngestService(deps: IngestDeps) {
         }
         // The gateway delivered, so it is alive, whether or not the packet is
         // new or its sender registered. Its own telemetry alone is too rare.
-        repo.markHeard(gatewayNode.id, receivedAt)
+        // A Notehub delivery marks it once, after all its packets
+        // (gatewayDelivered): marking it per packet would make the gateway's
+        // own reading later in a packed Note look older than last-heard.
         const source = options === undefined ? 'mqtt' : 'notehub'
+        if (source === 'mqtt') repo.markHeard(gatewayNode.id, receivedAt)
         const node = enabledNode(packet.fromNodeNum)
         if (node === undefined) return rejected('unregistered_node')
         if (packet.sourceHash !== undefined && repo.wasAcceptedViaNotehub(packet.sourceHash)) {

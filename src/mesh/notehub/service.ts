@@ -107,11 +107,12 @@ export function createNotehubService(deps: {
     }
 
     /** One packet skipped inside a packed Note; the rest of the Note is stored. */
-    const noteRejected = (gatewayId: string, reason: string) => {
-        logger.warn({ gatewayId, reason }, 'Notehub packet skipped')
+    const noteRejected = (gatewayId: string, error: DomainError) => {
+        const { kind: reason, message } = error
+        logger.warn({ gatewayId, reason, message }, 'Notehub packet skipped')
         eventLog.count('notehub.rejected', {
             subject: { kind: 'gateway', id: gatewayId },
-            details: { reason, scope: 'envelope' },
+            details: { reason, message, scope: 'envelope' },
         })
     }
 
@@ -242,7 +243,7 @@ export function createNotehubService(deps: {
                                     )
                                         throw error
                                     rejected++
-                                    noteRejected(gatewayId, error.kind)
+                                    noteRejected(gatewayId, error)
                                 }
                             }
                             // Oldest first, so a later packet is never stored as older
@@ -257,7 +258,7 @@ export function createNotehubService(deps: {
                                 } catch (error) {
                                     if (!(error instanceof DomainError)) throw error
                                     rejected++
-                                    noteRejected(gatewayId, error.kind)
+                                    noteRejected(gatewayId, error)
                                 }
                             }
                         }

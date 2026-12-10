@@ -4,7 +4,7 @@ import { readings } from '#src/shared/db/schema'
 import { type Harness } from '#tests/support/harness'
 import { deliver, notehubEvent, notehubHarness } from '#tests/support/notehub'
 import { PortNum } from '#tests/support/packets'
-import { ADMIN } from '#tests/support/seed'
+import { ADMIN, GATEWAY_NODE } from '#tests/support/seed'
 
 type PacketOptions = Parameters<typeof notehubEvent>[1]
 
@@ -119,5 +119,23 @@ describe('Notehub packed Notes', () => {
         expect(h.services.nodes.get('sen-01', ADMIN).lastHeardAt).toBe(
             new Date((at - 300) * 1000).toISOString()
         )
+    })
+
+    it("keeps the gateway's own reading live when it follows another node's in a Note", async () => {
+        const h = notehubHarness()
+        const at = Math.floor(h.clock().getTime() / 1000)
+        const response = await deliver(
+            h,
+            packedEvent(h, [
+                { id: 1, heardTime: at - 120 },
+                { id: 2, heardTime: at - 60, from: GATEWAY_NODE, battery: 70 },
+            ])
+        )
+        expect(await response.json()).toEqual({ inserted: 2, duplicates: 0, rejected: 0 })
+        const rows = h.db.select().from(readings).all()
+        expect(rows.length).toBeGreaterThan(1)
+        expect(rows.every((row) => row.liveEligible)).toBe(true)
+        // The delivery still marks the gateway heard when it arrived.
+        expect(h.services.nodes.get('cel-01', ADMIN).lastHeardAt).toBe(h.clock().toISOString())
     })
 })
