@@ -54,7 +54,7 @@ describe('a gateway that delivers is heard', () => {
 
         h.advance(10 * MS_PER_MINUTE)
         const repeated = await deliver(h, event)
-        expect(await repeated.json()).toEqual({ inserted: 0, duplicates: 1 })
+        expect(await repeated.json()).toEqual({ inserted: 0, duplicates: 1, rejected: 0 })
         viaMqtt(h, 1)
         expect(gatewayHeard(h).lastHeardAt).toBe(h.clock().toISOString())
     })

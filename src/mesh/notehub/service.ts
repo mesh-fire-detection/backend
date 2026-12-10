@@ -15,7 +15,17 @@ import { DomainError } from '#src/shared/errors'
 import { type Logger } from '#src/shared/logger'
 import { type Clock } from '#src/shared/time'
 
-const LIVE_WINDOW_MS = 5 * 60_000
+/** How far a Notecard's or gateway's clock may run ahead before it is not believed. */
+const CLOCK_SKEW_MS = 5 * 60_000
+
+/**
+ * How old a reading may be on arrival and still count as live. A gateway packs
+ * its queue into one Note every 30 minutes (#81), so a reading routinely arrives
+ * up to half an hour after it was heard; it is still the newest we have. Older
+ * than this it waited out an outage, and is history only. Matches the longest
+ * cellular delay the status lines allow for.
+ */
+const LIVE_WINDOW_MS = 60 * 60_000
 
 /**
  * When the gateway heard a packet. Three clocks reach us and only two can be
@@ -30,11 +40,26 @@ const LIVE_WINDOW_MS = 5 * 60_000
 function heardAt(heardTime: number | undefined, capturedAt: Date, receivedAt: Date): Date {
     const gateway = heardTime === undefined ? undefined : heardTime * 1000
     const at =
-        gateway !== undefined && gateway <= capturedAt.getTime() + LIVE_WINDOW_MS
+        gateway !== undefined && gateway <= capturedAt.getTime() + CLOCK_SKEW_MS
             ? gateway
             : capturedAt.getTime()
     return new Date(Math.min(at, receivedAt.getTime()))
 }
+
+/** Decode one base64 envelope; only encrypted telemetry on our key is accepted. */
+function decodeTelemetry(envelope: string, channelKey: Buffer) {
+    const bytes = Buffer.from(envelope, 'base64')
+    if (bytes.length > 4096 || bytes.toString('base64') !== envelope) {
+        throw new DomainError('bad_request', 'Invalid envelope encoding or size')
+    }
+    const decoded = decodeEnvelope(bytes, channelKey)
+    if (!decoded.ok || decoded.packet.payload.kind !== 'telemetry') {
+        throw new DomainError('bad_request', 'Expected encrypted telemetry envelope')
+    }
+    return decoded.packet
+}
+
+type Packet = ReturnType<typeof decodeTelemetry>
 
 export function createNotehubService(deps: {
     readonly repo: NotehubRepo
@@ -65,6 +90,15 @@ export function createNotehubService(deps: {
         return { gateway, node }
     }
 
+    /** One packet skipped inside a packed Note; the rest of the Note is stored. */
+    const noteRejected = (gatewayId: string, reason: string) => {
+        logger.warn({ gatewayId, reason }, 'Notehub packet skipped')
+        eventLog.count('notehub.rejected', {
+            subject: { kind: 'gateway', id: gatewayId },
+            details: { reason, scope: 'envelope' },
+        })
+    }
+
     return {
         authenticate(authorization: string | undefined): string {
             const token = /^Bearer ([\w-]{43,128})$/.exec(authorization ?? '')?.[1]
@@ -84,48 +118,28 @@ export function createNotehubService(deps: {
         accept(gatewayId: string, events: NotehubEvents) {
             if (channelKey === undefined)
                 throw new DomainError('unavailable', 'Notehub ingest is disabled')
+            const key = channelKey
             const receivedAt = clock()
             const readings: AcceptedReading[] = []
             let inserted = 0
             let duplicates = 0
+            let rejected = 0
             try {
                 transact(() => {
                     const { gateway, node: gatewayNode } = gatewayFor(gatewayId)
-                    for (const event of events) {
-                        if (event.device !== gateway.notecardUid) {
-                            throw new DomainError('forbidden', 'Notecard does not match credential')
-                        }
-                        const capturedAt = new Date(event.when * 1000)
-                        if (capturedAt.getTime() > receivedAt.getTime() + LIVE_WINDOW_MS) {
-                            throw new DomainError(
-                                'bad_request',
-                                'Event capture time is in the future'
-                            )
-                        }
-                        const bytes = Buffer.from(event.body.envelope, 'base64')
-                        if (
-                            bytes.length > 4096 ||
-                            bytes.toString('base64') !== event.body.envelope
-                        ) {
-                            throw new DomainError(
-                                'bad_request',
-                                'Invalid envelope encoding or size'
-                            )
-                        }
-                        const decoded = decodeEnvelope(bytes, channelKey)
-                        if (!decoded.ok || decoded.packet.payload.kind !== 'telemetry') {
-                            throw new DomainError(
-                                'bad_request',
-                                'Expected encrypted telemetry envelope'
-                            )
-                        }
-                        const { packet } = decoded
+
+                    const checkGateway = (packet: Packet) => {
+                        // Identity, not content: a mismatch rejects the whole delivery.
                         if (packet.gatewayNodeNum !== gatewayNode.nodeNum) {
                             throw new DomainError(
                                 'forbidden',
                                 'Envelope gateway does not match Notecard'
                             )
                         }
+                    }
+
+                    /** Store one packet; returns whether it was new. */
+                    const storeOne = (packet: Packet, capturedAt: Date) => {
                         const sender = nodeRepo.findByNodeNum(packet.fromNodeNum)
                         if (sender?.enabled !== true) {
                             throw new DomainError(
@@ -135,23 +149,6 @@ export function createNotehubService(deps: {
                         }
                         const sourceTime = packet.sourceTime ?? 0
                         const recordedAt = heardAt(packet.heardTime, capturedAt, receivedAt)
-                        const contentHash = createHash('sha256')
-                            .update(JSON.stringify([event.device, event.when, event.body]))
-                            .digest('hex')
-                        const previous = repo.event(event.event)
-                        if (previous !== undefined) {
-                            if (
-                                previous.gatewayId !== gatewayId ||
-                                previous.contentHash !== contentHash
-                            ) {
-                                throw new DomainError(
-                                    'conflict',
-                                    'Event ID was reused with different content'
-                                )
-                            }
-                            duplicates++
-                            continue
-                        }
                         const sourceHash = sourceTime > 0 ? packet.sourceHash : undefined
                         const recentPacket = repo.recentPacket(
                             packet.fromNodeNum,
@@ -175,10 +172,7 @@ export function createNotehubService(deps: {
                             (sender.lastHeardAt === null || recordedAt >= sender.lastHeardAt)
                         const stored = alreadyStored
                             ? undefined
-                            : ingest.store(packet, receivedAt, {
-                                  recordedAt,
-                                  liveEligible,
-                              })
+                            : ingest.store(packet, receivedAt, { recordedAt, liveEligible })
                         if (
                             stored !== undefined &&
                             !stored.outcome.accepted &&
@@ -186,13 +180,78 @@ export function createNotehubService(deps: {
                         ) {
                             throw new DomainError('forbidden', 'Sender or gateway is not enabled')
                         }
-                        if (stored?.outcome.accepted === true) {
-                            inserted++
-                            readings.push(...stored.readings)
-                        } else {
-                            duplicates++
-                        }
                         if (sourceHash !== undefined) repo.insertSample(sourceHash, receivedAt)
+                        if (stored?.outcome.accepted !== true) return false
+                        readings.push(...stored.readings)
+                        return true
+                    }
+
+                    for (const event of events) {
+                        if (event.device !== gateway.notecardUid) {
+                            throw new DomainError('forbidden', 'Notecard does not match credential')
+                        }
+                        const capturedAt = new Date(event.when * 1000)
+                        if (capturedAt.getTime() > receivedAt.getTime() + CLOCK_SKEW_MS) {
+                            throw new DomainError(
+                                'bad_request',
+                                'Event capture time is in the future'
+                            )
+                        }
+                        const envelopes =
+                            event.body.version === 1 ? [event.body.envelope] : event.body.envelopes
+                        const contentHash = createHash('sha256')
+                            .update(JSON.stringify([event.device, event.when, event.body]))
+                            .digest('hex')
+                        const previous = repo.event(event.event)
+                        if (previous !== undefined) {
+                            if (
+                                previous.gatewayId !== gatewayId ||
+                                previous.contentHash !== contentHash
+                            ) {
+                                throw new DomainError(
+                                    'conflict',
+                                    'Event ID was reused with different content'
+                                )
+                            }
+                            duplicates += envelopes.length
+                            continue
+                        }
+                        if (event.body.version === 1) {
+                            // One packet: anything wrong with it rejects the delivery, as before.
+                            const packet = decodeTelemetry(event.body.envelope, key)
+                            checkGateway(packet)
+                            if (storeOne(packet, capturedAt)) inserted++
+                            else duplicates++
+                        } else {
+                            // A packed queue: a bad packet is skipped, so it cannot hold
+                            // back the rest of the mesh. Identity mismatches still reject.
+                            const packets: Packet[] = []
+                            for (const envelope of envelopes) {
+                                try {
+                                    packets.push(decodeTelemetry(envelope, key))
+                                } catch (error) {
+                                    if (!(error instanceof DomainError)) throw error
+                                    rejected++
+                                    noteRejected(gatewayId, error.kind)
+                                }
+                            }
+                            for (const packet of packets) checkGateway(packet)
+                            // Oldest first, so a later packet is never stored as older
+                            // than one already heard in the same Note.
+                            const heard = (packet: Packet) =>
+                                heardAt(packet.heardTime, capturedAt, receivedAt).getTime()
+                            const oldestFirst = packets.toSorted((a, b) => heard(a) - heard(b))
+                            for (const packet of oldestFirst) {
+                                try {
+                                    if (storeOne(packet, capturedAt)) inserted++
+                                    else duplicates++
+                                } catch (error) {
+                                    if (!(error instanceof DomainError)) throw error
+                                    rejected++
+                                    noteRejected(gatewayId, error.kind)
+                                }
+                            }
+                        }
                         repo.insertEvent({
                             eventId: event.event,
                             gatewayId,
@@ -222,7 +281,7 @@ export function createNotehubService(deps: {
                 throw new DomainError('unavailable', 'Unable to store delivery; retry later')
             }
             ingest.evaluate(readings)
-            return { inserted, duplicates }
+            return { inserted, duplicates, rejected }
         },
 
         health(): NotehubHealth {
