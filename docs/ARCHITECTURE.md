@@ -234,7 +234,7 @@ with a node the browser connected.
 | `id`                                                                                       | Primary key: `n-0001` assigned by the server, or chosen by an admin (`cel-01`)                                                   |
 | `nodeNum`                                                                                  | Meshtastic node number. Unique.                                                                                                  |
 | `hardwareId`                                                                               | Meshtastic `MyNodeInfo.device_id`; survives a reflash. Unique, nullable                                                          |
-| `name`, `type`                                                                             | `type` is `base`, `cellular`, `orbital`, `satellite`, `sensor`, `test`, `vision`, `wifi`, or null until set                      |
+| `name`, `type`                                                                             | `type` is `base`, `cellular`, `orbital`, `satellite`, `sensor`, `test`, `vision`, `wifi`, or null until set                       |
 | `longitude`, `latitude`, `elevationM`, `antennaHeightM`                                    | Exact location, nullable until deployed                                                                                          |
 | `exactPosition`                                                                            | Show the position exactly to everyone; off by default                                                                            |
 | `hardware`, `firmware`, `deployedOn`, `note`                                               | Nullable                                                                                                                         |
@@ -319,8 +319,8 @@ single resources return `{ <item>: {...} }`.
 | Method | Path                                       | Returns                                                                                                                                           |
 | ------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET    | `/api/network.json`                        | `{ nodes: MeshNode[], links: MeshLink[] }`, cached 30 s                                                                                           |
-| GET    | `/v1/firmware`                             | `{ firmware: { build, version, commit, board, fileName, size, sha256 } }` for `FIRMWARE_BUILD`; 404 when none is published                        |
-| GET    | `/v1/firmware/:fileName`                   | That build's UF2, cached as immutable; 404 for any other name                                                                                     |
+| GET    | `/v1/firmware`                             | `{ firmware: { build, version, commit, board, fileName, size, sha256 } }` for `FIRMWARE_BUILD`; 404 when none is published |
+| GET    | `/v1/firmware/:fileName`                   | That build's UF2, cached as immutable; 404 for any other name |
 | GET    | `/health`                                  | App, database, and MQTT state; 503 when failing                                                                                                   |
 | POST   | `/v1/join`                                 | `{ email, name, withNode? }` → a join code if invited or `withNode`, a sign-in code if already a member, else nothing; always `{ success: true }` |
 | POST   | `/v1/subscribe`                            | `{ email }` → a confirmation link unless confirmed or sent in the last day; always `{ success: true }`                                            |
@@ -345,7 +345,7 @@ single resources return `{ <item>: {...} }`.
 | PATCH         | `/v1/me`                                   | `{ name }` → renames yourself; the address and role cannot be changed here                                                                                                                                    |
 | GET, PATCH    | `/v1/me/subscription`                      | Own updates setting; `{ subscribed }` turns it on or off                                                                                                                                                      |
 | DELETE        | `/v1/me`                                   | Deletes your account (SPEC, Leaving); 409 for the only admin                                                                                                                                                  |
-| GET           | `/v1/me/joining`                           | `{ channel: { name, psk }, lora: { region, modemPreset } }` for setting up a node; 503 without a private key; logged without the key                                                                          |
+| GET           | `/v1/me/joining`                           | `{ channel: { name, psk }, lora: { region, modemPreset } }` for setting up a node; 503 without a private key; logged without the key |
 | GET           | `/v1/me/sessions`                          | Where you are signed in, `current` marking this browser; never tokens                                                                                                                                         |
 | DELETE        | `/v1/me/sessions`                          | Signs you out everywhere, this browser included                                                                                                                                                               |
 | DELETE        | `/v1/me/sessions/:id`                      | Ends one of your sessions; 404 if it is not yours                                                                                                                                                             |
@@ -463,36 +463,38 @@ See `DEPLOYMENT.md` for the runbook.
   workflow builds, uploads a release over SSH, installs production
   dependencies, switches the `current` symlink, restarts, and checks `/health`.
   Migrations run at startup.
-- **Optional register mirror:** an independently installed systemd timer runs
-  the CLI with an explicit private destination and branch. A single read-only
-  SQLite transaction projects the node and gateway allowlists, and the CLI
-  pushes only a changed snapshot. Restore is an explicit command that creates
-  a separate migrated database. See [the mirror runbook](REGISTER-MIRROR.md).
+- **Optional:** a nightly GitHub Action commits a public snapshot of
+  `network.json` for transparency. GitHub is never the live data store.
+- **Optional private register mirror:** an independently installed systemd timer
+  runs the one-way export with an explicit private destination and branch. A
+  single read-only SQLite transaction projects the node and gateway allowlists.
+  The CLI pushes only a changed snapshot. Restore is an explicit command that
+  creates a separate migrated database. See [the mirror runbook](REGISTER-MIRROR.md).
 
 ## Environment variables
 
-| Name                                         | Purpose                                                                                                                     |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `PORT`, `HOST`                               | HTTP listen address (default `127.0.0.1:3000`)                                                                              |
-| `LOG_LEVEL`                                  | pino level (default `info`)                                                                                                 |
-| `DATABASE_PATH`                              | SQLite file path                                                                                                            |
-| `DISCORD_ALERT_FEED_TOKEN_FILE`              | Optional file containing the scoped token for the dedicated loopback listener                                               |
-| `DEV_CONSOLE`                                | Mounts the API console at `/dev` (default off; development only)                                                            |
-| `MQTT_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | Subscriber connection; unset `MQTT_URL` disables MQTT ingest                                                                |
-| `MQTT_TOPIC`                                 | e.g. `"msh/US/2/e/#"` (quote it in env files)                                                                               |
-| `MESH_CHANNEL_KEY`                           | Base64 channel key (16 or 32 bytes), required with `MQTT_URL` or `NOTEHUB_ENABLED`                                          |
-| `NOTEHUB_ENABLED`                            | Enable authenticated Notehub HTTPS ingest (default false); also requires `MESH_CHANNEL_KEY`                                 |
-| `MESH_CHANNEL_NAME`                          | The private channel's name handed to nodes by `/v1/me/joining` (default `MFD`, at most 11 characters)                       |
-| `FIRMWARE_DIR`                               | Where release UF2 files are kept (default `data/firmware`)                                                                  |
-| `FIRMWARE_BUILD`                             | The build the Firmware page installs, e.g. `2.7.26.a8fad14`, read from `firmware-rak4631-<build>.uf2`; unset publishes none |
-| `RESEND_API_KEY`                             | Sending; unset writes messages to `EMAIL_PREVIEW_DIR` instead                                                               |
-| `EMAIL_FROM`                                 | The sender address, required with `RESEND_API_KEY`                                                                          |
-| `EMAIL_REPLY_TO`                             | Where replies go; optional                                                                                                  |
-| `EMAIL_PREVIEW_DIR`                          | Where unsent messages are written (default `tmp/mail`)                                                                      |
-| `AUTH_SECRET`                                | Session signing, 32+ characters                                                                                             |
-| `AUTH_URL`                                   | Public URL of the API                                                                                                       |
-| `CORS_ORIGIN`                                | The website's origin                                                                                                        |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`   | Google sign-in's OAuth client; set both or neither, unset turns Google off                                                  |
-| `STATUS_LATE_MIN`, `STATUS_OFFLINE_MIN`      | Node status thresholds: late (75), then offline (180), for a 30-minute reporting interval                                   |
-| `LOW_BATTERY_PCT`                            | A low battery in a node's power, and low battery alerts                                                                     |
-| `LINK_WINDOW_MIN`                            | How old a link observation may be to appear on the map                                                                      |
+| Name                                         | Purpose                                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `PORT`, `HOST`                               | HTTP listen address (default `127.0.0.1:3000`)                                              |
+| `LOG_LEVEL`                                  | pino level (default `info`)                                                                 |
+| `DATABASE_PATH`                              | SQLite file path                                                                            |
+| `DISCORD_ALERT_FEED_TOKEN_FILE`              | Optional file containing the scoped token for the dedicated loopback listener               |
+| `DEV_CONSOLE`                                | Mounts the API console at `/dev` (default off; development only)                            |
+| `MQTT_URL`, `MQTT_USERNAME`, `MQTT_PASSWORD` | Subscriber connection; unset `MQTT_URL` disables MQTT ingest                                |
+| `MQTT_TOPIC`                                 | e.g. `"msh/US/2/e/#"` (quote it in env files)                                               |
+| `MESH_CHANNEL_KEY`                           | Base64 channel key (16 or 32 bytes), required with `MQTT_URL` or `NOTEHUB_ENABLED`          |
+| `NOTEHUB_ENABLED`                            | Enable authenticated Notehub HTTPS ingest (default false); also requires `MESH_CHANNEL_KEY` |
+| `MESH_CHANNEL_NAME` | The private channel's name handed to nodes by `/v1/me/joining` (default `MFD`, at most 11 characters) |
+| `FIRMWARE_DIR` | Where release UF2 files are kept (default `data/firmware`) |
+| `FIRMWARE_BUILD` | The build the Firmware page installs, e.g. `2.7.26.a8fad14`, read from `firmware-rak4631-<build>.uf2`; unset publishes none |
+| `RESEND_API_KEY`                             | Sending; unset writes messages to `EMAIL_PREVIEW_DIR` instead                               |
+| `EMAIL_FROM`                                 | The sender address, required with `RESEND_API_KEY`                                          |
+| `EMAIL_REPLY_TO`                             | Where replies go; optional                                                                  |
+| `EMAIL_PREVIEW_DIR`                          | Where unsent messages are written (default `tmp/mail`)                                      |
+| `AUTH_SECRET`                                | Session signing, 32+ characters                                                             |
+| `AUTH_URL`                                   | Public URL of the API                                                                       |
+| `CORS_ORIGIN`                                | The website's origin                                                                        |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`   | Google sign-in's OAuth client; set both or neither, unset turns Google off                  |
+| `STATUS_LATE_MIN`, `STATUS_OFFLINE_MIN`      | Node status thresholds: late (75), then offline (180), for a 30-minute reporting interval   |
+| `LOW_BATTERY_PCT`                            | A low battery in a node's power, and low battery alerts                                     |
+| `LINK_WINDOW_MIN`                            | How old a link observation may be to appear on the map                                      |

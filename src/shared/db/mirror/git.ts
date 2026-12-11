@@ -21,6 +21,8 @@ function git(cwd: string, args: readonly string[], input?: string): string {
             '-c',
             'protocol.ssh.allow=always',
             '-c',
+            'core.sshCommand=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes',
+            '-c',
             `core.hooksPath=${path.join(cwd, '.no-hooks')}`,
             ...args,
         ],

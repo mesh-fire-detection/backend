@@ -39,13 +39,30 @@ node dist/shared/db/mirror/run.js export \
     --private-destination
 ```
 
-For a remote run, give a dedicated system identity read access to the SQLite
-file and its existing WAL and SHM sidecars, with directory traversal access.
-Use an SSH credential with write access scoped to the approved destination and
-verify the host key in that identity's SSH configuration. Keep the credential
-outside Git and out of the backend environment file. Use batch-mode SSH.
-Use a dedicated mirror branch with no independent writers or data-publishing
-automation.
+For a remote run, use a dedicated system account and an SSH credential with
+write access scoped to the approved destination. Keep the credential outside
+Git and the backend environment file. Configure the account's `~/.ssh/config`
+using the actual approved host and key path in place of these examples:
+
+```sshconfig
+Host register-mirror
+    HostName git.example.org
+    User git
+    IdentityFile ~/.ssh/register-mirror
+    IdentitiesOnly yes
+    BatchMode yes
+    StrictHostKeyChecking yes
+    UserKnownHostsFile ~/.ssh/known_hosts
+```
+
+Use the configured `Host` alias in the operator-supplied SSH URL. Verify the
+server's host key fingerprint against an authoritative source independently
+of the SSH connection before adding the key to the account's `known_hosts`.
+The CLI enforces `BatchMode yes` and `StrictHostKeyChecking yes` while OpenSSH
+still reads the account's SSH configuration for the host, identity, and
+known-hosts file. The CLI intentionally ignores `GIT_SSH_COMMAND` and global
+and system Git configuration to prevent ambient SSH overrides and URL
+rewrites.
 
 Export reads the two lists from one SQLite snapshot and closes the database
 before constructing a Git commit. It opens an existing database read-only
@@ -99,10 +116,17 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-After approval, reload systemd and test the service against the approved
-destination. Check the service journal and branch history. Enable the timer
-with `systemctl enable --now mesh-register-mirror.timer` only after the
-service's first run and an unchanged rerun succeed.
+After approval, initialize a dedicated branch with an initial commit before
+export. Keep independent writers and data-publishing automation off that
+branch. Give the service account read access to the SQLite file and its
+existing WAL and SHM sidecars, with directory traversal access. This gives
+the account read access to the entire database file, including data the CLI
+excludes from the mirror.
+
+Reload systemd and run the approved first export while the backend is running
+and writing to SQLite. Check the service journal and branch history. Enable
+the timer with `systemctl enable --now mesh-register-mirror.timer` only after
+the service's first run and an unchanged rerun succeed.
 
 ## Restore into a disposable database
 
