@@ -1,12 +1,9 @@
 import { z } from 'zod'
 
 import { MeshIdSchema } from '#src/mesh/meshId'
+import { NodeIdSchema } from '#src/shared/db/ids'
 
-export const NodeIdSchema = z
-    .string()
-    .min(1)
-    .max(32)
-    .regex(/^[\da-z]+(?:-[\da-z]+)*$/, 'lowercase letters, digits and single hyphens, e.g. cel-01')
+export { NodeIdSchema } from '#src/shared/db/ids'
 
 export const NodeTypeSchema = z.enum([
     'base',

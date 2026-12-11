@@ -90,7 +90,7 @@ src/
   shared/
     auth/             Better Auth instance; session, access guards, roles,
                       and who may receive a sign-in code
-    db/               connection, Drizzle schema, migrations runner
+    db/               connection, Drizzle schema, migrations runner, register mirror CLI
     email/            sender interface, Resend adapter, local preview, templates
     http/             error handler, validation, rate limits
     errors.ts         DomainError, thrown by services
@@ -465,6 +465,11 @@ See `DEPLOYMENT.md` for the runbook.
   Migrations run at startup.
 - **Optional:** a nightly GitHub Action commits a public snapshot of
   `network.json` for transparency. GitHub is never the live data store.
+- **Optional private register mirror:** an independently installed systemd timer
+  runs the one-way export with an explicit private destination and branch. A
+  single read-only SQLite transaction projects the node and gateway allowlists.
+  The CLI pushes only a changed snapshot. Restore is an explicit command that
+  creates a separate migrated database. See [the mirror runbook](REGISTER-MIRROR.md).
 
 ## Environment variables
 
