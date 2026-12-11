@@ -7,9 +7,12 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## 0.11.0 — 2026-12-11
 
-No migrations; rolling back to 0.10.0 by redeploying is safe. Nothing changes
-in production on deploy: the deploy installs no mirror unit, and the mirror
-runs only once an operator sets it up by hand ([REGISTER-MIRROR.md](REGISTER-MIRROR.md)).
+No migrations; rolling back to 0.10.0 by redeploying is safe, but 0.10.0 has
+no mirror CLI: if the mirror timer has been enabled, disable it first with
+`systemctl disable --now mesh-register-mirror.timer`, or every run fails.
+Nothing changes in production on deploy: the deploy installs no mirror unit,
+and the mirror runs only once an operator sets it up by hand
+([REGISTER-MIRROR.md](REGISTER-MIRROR.md)).
 
 ### Added
 
