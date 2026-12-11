@@ -5,6 +5,25 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+## 0.11.0 — 2026-12-11
+
+No migrations; rolling back to 0.10.0 by redeploying is safe, but 0.10.0 has
+no mirror CLI: if the mirror timer has been enabled, disable it first with
+`systemctl disable --now mesh-register-mirror.timer`, or every run fails.
+Nothing changes in production on deploy: the deploy installs no mirror unit,
+and the mirror runs only once an operator sets it up by hand
+([REGISTER-MIRROR.md](REGISTER-MIRROR.md)).
+
+### Added
+
+- **Node register mirror** (#86): `node dist/shared/db/mirror/run.js export`
+  writes node IDs, mesh numbers, types, enablement and power source, plus
+  gateway node IDs and enablement, from one read-only SQLite snapshot to
+  `node-register.json` on a private Git branch, and commits only when that file
+  changes. Locations, names, credentials, readings and raw database data stay
+  out. `restore` rebuilds those rows into a new, migrated database with gateway
+  delivery disabled. The nightly systemd timer is documented, not installed.
+
 ## 0.10.0 — 2026-12-10
 
 No migrations; rolling back to 0.8.1 by redeploying is safe (0.9.0 was never
