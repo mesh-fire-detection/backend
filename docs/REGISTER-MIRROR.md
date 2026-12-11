@@ -144,8 +144,11 @@ node "$BACKEND/dist/shared/db/mirror/run.js" restore \
 The command validates the version and exact fields and uses the normal
 migrations. It inserts nodes and gateway rows in one transaction in a
 temporary directory beside the requested path. It then links the completed
-database to that path without overwriting any existing file. Use a local
-filesystem that supports hard links. Invalid data, duplicate IDs or mesh
+database to that path without overwriting any existing file. Before linking,
+the command verifies that SQLite has left WAL mode and saved the committed
+changes into the main file. If this fails, the recovery path stays unused
+and the snapshot can be used for a retry. Use a local filesystem that
+supports hard links. Invalid data, duplicate IDs or mesh
 numbers, and gateway references to missing nodes fail without publishing a
 database. Repeat a recovery with a different unused path.
 
@@ -157,8 +160,14 @@ identities or credentials. Use the selected snapshot to see which gateways
 were enabled, recover positions and other excluded data from approved private
 sources, and configure broker usernames, Notecard identities, and newly
 provisioned credentials before enabling delivery through the admin gateway
-API. Recover users and node memberships separately. If a full database is
-needed, use the normal Litestream restore procedure.
+API. For MQTT, have the Mosquitto operator reconcile the password file and
+publish ACL for the recovered mesh ID with the approved broker username.
+Remove superseded credentials and ACL grants, then verify that only the
+intended publisher has access before enabling the gateway. See the
+[MQTT setup runbook](MQTT.md).
+
+Recover users and node memberships separately. If a full database is needed,
+use the normal Litestream restore procedure.
 
 The command creates only a recovery database. Keep it disposable while
 checking node and gateway rows and running `PRAGMA foreign_key_check`.

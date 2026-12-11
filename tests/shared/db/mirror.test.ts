@@ -1,20 +1,32 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+    copyFileSync,
+    existsSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 
+import Database from 'better-sqlite3'
 import { eq } from 'drizzle-orm'
-import { expect, onTestFinished, test } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { closeDatabase, openDatabase } from '#src/shared/db/connection'
 import { publishRegister } from '#src/shared/db/mirror/git'
+import * as mirrorRepo from '#src/shared/db/mirror/repo'
+import { restoreRegister } from '#src/shared/db/mirror/service'
 import { gateways, nodes } from '#src/shared/db/schema'
 
 const cli = path.resolve('src/shared/db/mirror/run.ts')
+const cliArgs = ['--disable-warning=ExperimentalWarning', '--conditions=development', cli]
 
 function run(...args: string[]) {
-    return spawnSync(process.execPath, ['--conditions=development', cli, ...args], {
+    return spawnSync(process.execPath, [...cliArgs, ...args], {
         encoding: 'utf8',
     })
 }
@@ -158,10 +170,23 @@ test('records changes only, excludes sensitive fields, and restores Git data to 
         const restoreArgs = ['restore', '--snapshot', snapshot, '--new-database', restoredPath]
         expect(run(...restoreArgs).stdout.trim()).toBe('Node register restored to a new database.')
         const original = readFileSync(restoredPath)
-        expect(run(...restoreArgs).status).toBe(1)
+        const existingTarget = run(...restoreArgs)
+        expect(existingTarget.status).toBe(1)
+        expect(existingTarget.stderr.trim()).toBe('Restore requires an unused database path.')
         expect(readFileSync(restoredPath)).toEqual(original)
 
-        const restored = openDatabase(restoredPath)
+        // Read only the published main file, without changing its journal mode.
+        const standalonePath = path.join(scratch, 'standalone.sqlite')
+        copyFileSync(restoredPath, standalonePath)
+        const standalone = new Database(standalonePath, { readonly: true, fileMustExist: true })
+        try {
+            expect(standalone.pragma('journal_mode', { simple: true })).toBe('delete')
+            expect(standalone.pragma('integrity_check', { simple: true })).toBe('ok')
+        } finally {
+            standalone.close()
+        }
+
+        const restored = openDatabase(standalonePath)
         try {
             expect(restored.select().from(nodes).orderBy(nodes.id).all()).toMatchObject([
                 { id: 'gateway-fixture', name: 'gateway-fixture', nodeNum: 11, enabled: true },
@@ -199,16 +224,83 @@ test('rejects extra fields and orphaned gateways without creating a restore targ
     const scratch = createScratchDirectory()
     const snapshot = path.join(scratch, 'snapshot.json')
     const target = path.join(scratch, 'recovered.sqlite')
-    for (const gateway of [
-        { nodeId: 'fixture', enabled: true, mqttUsername: 'excluded-fixture-user' },
-        { nodeId: 'fixture', enabled: true },
-    ]) {
-        writeFileSync(snapshot, JSON.stringify({ version: 1, nodes: [], gateways: [gateway] }))
+    for (const [content, message] of [
+        ['{excluded-fixture-user', 'The snapshot is not valid JSON.'],
+        [
+            JSON.stringify({
+                version: 1,
+                nodes: [],
+                gateways: [
+                    { nodeId: 'fixture', enabled: true, mqttUsername: 'excluded-fixture-user' },
+                ],
+            }),
+            'The snapshot does not match the node register format.',
+        ],
+        [
+            JSON.stringify({
+                version: 1,
+                nodes: [],
+                gateways: [{ nodeId: 'fixture', enabled: true }],
+            }),
+            'The snapshot contains duplicate or inconsistent register entries.',
+        ],
+    ] as const) {
+        writeFileSync(snapshot, content)
         const result = run('restore', '--snapshot', snapshot, '--new-database', target)
         expect(result.status).toBe(1)
-        expect(result.stderr).not.toContain('excluded-fixture-user')
+        expect(result.stderr.trim()).toBe(message)
         expect(existsSync(target)).toBe(false)
     }
+    expect(readdirSync(scratch)).toEqual(['snapshot.json'])
+})
+
+test('a failed transition out of WAL leaves no published target or staging files', () => {
+    const scratch = createScratchDirectory()
+    const snapshot = path.join(scratch, 'snapshot.json')
+    const target = path.join(scratch, 'recovered.sqlite')
+    writeFileSync(
+        snapshot,
+        JSON.stringify({
+            version: 1,
+            nodes: [{ id: 'fixture', nodeNum: 11, type: 'test', enabled: true, powerSource: null }],
+            gateways: [],
+        })
+    )
+    const insertRegister = mirrorRepo.insertRegister
+    vi.spyOn(mirrorRepo, 'insertRegister').mockImplementationOnce((db, records) => {
+        insertRegister(db, records)
+        expect(db.$client.pragma('journal_mode', { simple: true })).toBe('wal')
+        // SQLite can return the unchanged mode when a mode switch cannot complete.
+        vi.spyOn(db.$client, 'pragma').mockReturnValueOnce('wal')
+    })
+    expect(() => {
+        restoreRegister(snapshot, target)
+    }).toThrow('Could not finish the restored database.')
+    expect(readdirSync(scratch)).toEqual(['snapshot.json'])
+})
+
+test('reports a missing Git executable without printing operator paths', () => {
+    const scratch = createScratchDirectory()
+    const env = Object.fromEntries(
+        Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH')
+    )
+    const result = spawnSync(
+        process.execPath,
+        [
+            ...cliArgs,
+            'export',
+            '--database',
+            path.join(scratch, 'private-source.sqlite'),
+            '--destination',
+            path.join(scratch, 'private-destination.git'),
+            '--branch',
+            'mirror',
+            '--private-destination',
+        ],
+        { encoding: 'utf8', env: { ...env, PATH: scratch } }
+    )
+    expect(result.status).toBe(1)
+    expect(result.stderr.trim()).toBe('Git executable was not found.')
 })
 
 test('refuses a stale publish after another writer advances the branch', () => {
@@ -231,6 +323,6 @@ test('refuses a stale publish after another writer advances the branch', () => {
             git(seed, 'push', destination, 'mirror')
             return '{"version":1,"nodes":[],"gateways":[]}\n'
         })
-    ).toThrow('Git push failed')
+    ).toThrow(/^Git push was rejected\. Check the destination branch and write access\.$/)
     expect(git(destination, 'log', '-1', '--format=%s', 'mirror')).toBe('Concurrent change')
 })

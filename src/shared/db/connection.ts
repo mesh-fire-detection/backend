@@ -22,22 +22,26 @@ export function openDatabase(filePath: string): Db {
     }
 
     const sqlite = new Database(filePath)
-    // WAL lets the HTTP server read while ingest writes; Litestream requires it.
-    sqlite.pragma('journal_mode = WAL')
-    sqlite.pragma('busy_timeout = 5000')
+    try {
+        // WAL lets the HTTP server read while ingest writes; Litestream requires it.
+        sqlite.pragma('journal_mode = WAL')
+        sqlite.pragma('busy_timeout = 5000')
 
-    const db = drizzle({ client: sqlite, schema, casing: 'snake_case' })
-    // Off while migrating: rebuilding a table others point at drops it first,
-    // and the pragma cannot change inside the migrator's transaction.
-    sqlite.pragma('foreign_keys = OFF')
-    migrate(db, { migrationsFolder: MIGRATIONS_DIR })
-    const broken = sqlite.pragma('foreign_key_check') as unknown[]
-    if (broken.length > 0) {
+        const db = drizzle({ client: sqlite, schema, casing: 'snake_case' })
+        // Off while migrating: rebuilding a table others point at drops it first,
+        // and the pragma cannot change inside the migrator's transaction.
+        sqlite.pragma('foreign_keys = OFF')
+        migrate(db, { migrationsFolder: MIGRATIONS_DIR })
+        const broken = sqlite.pragma('foreign_key_check') as unknown[]
+        if (broken.length > 0) {
+            throw new Error(`migrations left ${String(broken.length)} broken foreign keys`)
+        }
+        sqlite.pragma('foreign_keys = ON')
+        return db
+    } catch (error) {
         sqlite.close()
-        throw new Error(`migrations left ${String(broken.length)} broken foreign keys`)
+        throw error
     }
-    sqlite.pragma('foreign_keys = ON')
-    return db
 }
 
 export function closeDatabase(db: Db): void {

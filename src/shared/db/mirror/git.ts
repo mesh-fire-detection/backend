@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 
+import { errorCode, MirrorError } from '#src/shared/db/mirror/errors'
+
 const SNAPSHOT_FILE = 'node-register.json'
 
 function git(cwd: string, args: readonly string[], input?: string): string {
@@ -43,10 +45,18 @@ function git(cwd: string, args: readonly string[], input?: string): string {
             timeout: 120_000,
         }
     )
-    if (result.status !== 0) {
-        // Git output can include destination details and server-provided text.
-        throw new Error(`Git ${args[0] ?? 'command'} failed`)
+    const command = args[0]
+    const code = errorCode(result.error)
+    if (code === 'ENOENT') throw new MirrorError('Git executable was not found.')
+    if (code === 'ETIMEDOUT') throw new MirrorError(`Git ${command ?? 'command'} timed out.`)
+    if (result.error) throw new MirrorError('Git could not run to completion.')
+    if (command === 'push' && result.stdout.split('\n').some((line) => line.startsWith('!\t'))) {
+        throw new MirrorError(
+            'Git push was rejected. Check the destination branch and write access.'
+        )
     }
+    // Git output can include destination details and server-provided text.
+    if (result.status !== 0) throw new MirrorError(`Git ${command ?? 'command'} failed.`)
     return result.stdout.trim()
 }
 
@@ -106,6 +116,7 @@ function publishFromDirectory(
     // The new commit descends from parent. Refuse any intervening update or rewind.
     git(directory, [
         'push',
+        '--porcelain',
         `--force-with-lease=${ref}:${parent}`,
         '--',
         'origin',
