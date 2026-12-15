@@ -49,6 +49,38 @@ npm run user:create-admin -- --email you@example.org --name 'Your Name'
 
 The CLI prompts for a password of 12–128 characters.
 
+## Load the synthetic demo
+
+From the repo root, create a fresh SQLite database with the normal migrations:
+
+```sh
+npm run db:seed -- data/demo.db
+```
+
+The command takes an explicit new `.db` path and refuses to overwrite an
+existing file. It seeds fictional nodes, gateways and map links, about 23
+hours of staggered telemetry including temperature (°C), relative humidity
+(%), and PM2.5 (µg/m³), and battery, voltage and uptime history. The alerts
+include a sustained PM2.5 rise, a temperature excursion that cleared, offline
+nodes and a low battery. History and freshness are relative to when you seed.
+
+Point your local `.env` at `DATABASE_PATH=data/demo.db`, set
+`DEV_CONSOLE=true`, leave `MQTT_URL` and `RESEND_API_KEY` empty and keep
+`NOTEHUB_ENABLED=false`. Run `npm run dev` and open
+<http://localhost:3000/api/network.json> for the public map feed or
+<http://localhost:3000/dev> for the API console.
+
+To browse readings and alerts in the console, request a sign-in code with
+`POST /v1/auth/email-otp/send-verification-otp` and the body
+`{"email":"observer@example.test","type":"sign-in"}`. Read the code at
+<http://localhost:3000/dev/mail> and submit it as `otp` with the same email to
+`POST /v1/auth/sign-in/email-otp`. The demo member has no password. For admin
+access, use the existing `user:create-admin` flow against the demo database.
+
+To reset or refresh the demo, stop the local app, run
+`npm run db:seed -- data/demo-reset.db` with a new filename and update
+`DATABASE_PATH` before restarting. Previous files and changes stay in place.
+
 ## Try it
 
 Set `DEV_CONSOLE=true` in `.env`, start the app, then open
