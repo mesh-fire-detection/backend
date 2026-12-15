@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync } from 'node:fs'
+import { linkSync, lstatSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 
@@ -11,19 +11,18 @@ import { systemClock } from '#src/shared/time'
 
 import { seedDemoData } from './demoData.ts'
 
-function main(): void {
-    const [filename, ...extra] = process.argv.slice(2)
-    if (filename === undefined || !filename.endsWith('.db') || extra.length > 0) {
-        throw new Error('Usage: npm run db:seed -- data/<new-demo-name>.db')
+function requireUnusedPath(databasePath: string): void {
+    const occupied = ['', '-wal', '-shm', '-journal'].some(
+        (suffix) => lstatSync(databasePath + suffix, { throwIfNoEntry: false }) !== undefined
+    )
+    if (occupied) {
+        throw new Error(
+            'The database path or a SQLite sidecar already exists. Choose a fresh demo path.'
+        )
     }
-    const databasePath = path.resolve(filename)
-    if (['-wal', '-shm', '-journal'].some((suffix) => existsSync(databasePath + suffix))) {
-        throw new Error('SQLite sidecar files already exist. Choose a fresh demo path.')
-    }
-    mkdirSync(path.dirname(databasePath), { recursive: true })
-    // Exclusive creation keeps an existing database (including a symlink) untouched.
-    closeSync(openSync(databasePath, 'wx'))
+}
 
+function populateDatabase(databasePath: string): void {
     // Use standalone local defaults. The command never loads the app's .env.
     const env = parseEnv({
         DATABASE_PATH: databasePath,
@@ -40,8 +39,37 @@ function main(): void {
     })
     try {
         seedDemoData(db, services, now)
+        // Finish the WAL checkpoint before publishing the main database file alone.
+        const journalMode: unknown = db.$client.pragma('journal_mode = DELETE', { simple: true })
+        if (journalMode !== 'delete')
+            throw new Error('Could not finish the seeded SQLite database.')
     } finally {
         closeDatabase(db)
+    }
+}
+
+function main(): void {
+    const [filename, ...extra] = process.argv.slice(2)
+    if (filename === undefined || !filename.endsWith('.db') || extra.length > 0) {
+        throw new Error('Usage: npm run db:seed -- data/<new-demo-name>.db')
+    }
+    const databasePath = path.resolve(filename)
+    requireUnusedPath(databasePath)
+    const parent = path.dirname(databasePath)
+    mkdirSync(parent, { recursive: true })
+    const scratch = mkdtempSync(path.join(parent, '.demo-seed-'))
+    try {
+        const stagedPath = path.join(scratch, 'seed.db')
+        populateDatabase(stagedPath)
+        requireUnusedPath(databasePath)
+        // An atomic hard link also refuses a target created since the last check.
+        linkSync(stagedPath, databasePath)
+    } finally {
+        try {
+            rmSync(scratch, { recursive: true, force: true, maxRetries: 3 })
+        } catch {
+            process.stderr.write(`Could not remove the temporary seed directory at ${scratch}\n`)
+        }
     }
     process.stdout.write(`Seeded synthetic demo database at ${databasePath}\n`)
 }

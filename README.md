@@ -57,8 +57,9 @@ From the repo root, create a fresh SQLite database with the normal migrations:
 npm run db:seed -- data/demo.db
 ```
 
-The command takes an explicit new `.db` path and refuses to overwrite an
-existing file. It seeds fictional nodes, gateways and map links, about 23
+The command takes an explicit new `.db` path and publishes the file only
+after seeding succeeds. It refuses existing database files and SQLite
+sidecars. It seeds fictional nodes, gateways and map links, about 23
 hours of staggered telemetry including temperature (°C), relative humidity
 (%), and PM2.5 (µg/m³), and battery, voltage and uptime history. The alerts
 include a sustained PM2.5 rise, a temperature excursion that cleared, offline
