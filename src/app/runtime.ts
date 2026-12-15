@@ -4,7 +4,7 @@ import { type MqttState } from '#src/health/schema'
 import { createAuth, type Auth } from '#src/shared/auth/auth'
 import { createMembership } from '#src/shared/auth/membership'
 import { createCodeMailer } from '#src/shared/auth/signIn'
-import { type Db, openDatabase } from '#src/shared/db/connection'
+import { closeDatabase, type Db, openDatabase } from '#src/shared/db/connection'
 import { createEmail, type Email } from '#src/shared/email/configure'
 import { type Logger } from '#src/shared/logger'
 import { type Clock } from '#src/shared/time'
@@ -16,15 +16,25 @@ export type Runtime = {
     readonly email: Email
 }
 
-/** Opens the database and builds auth and services from validated config. */
-export function createRuntime(deps: {
+type RuntimeOptions = {
     readonly env: Env
     readonly clock: Clock
     readonly logger: Logger
     readonly mqttState: () => MqttState
-}): Runtime {
-    const { env, clock, logger } = deps
-    const db = openDatabase(env.DATABASE_PATH)
+}
+
+/** Opens the database and builds auth and services from validated config. */
+export function createRuntime(deps: RuntimeOptions): Runtime {
+    const db = openDatabase(deps.env.DATABASE_PATH)
+    try {
+        return configureRuntime(db, deps)
+    } catch (error) {
+        closeDatabase(db)
+        throw error
+    }
+}
+
+function configureRuntime(db: Db, { env, clock, logger, mqttState }: RuntimeOptions): Runtime {
     const events = createEvents({ db, clock, logger, silentAfterMin: env.STATUS_OFFLINE_MIN })
     const hooks = eventHooks(events)
     const email = createEmail({
@@ -76,7 +86,7 @@ export function createRuntime(deps: {
                 firmwareBuild: env.FIRMWARE_BUILD,
             },
         },
-        mqttState: deps.mqttState,
+        mqttState,
         email: email.service,
         events,
     })
