@@ -93,6 +93,7 @@ export function createGatewayService(deps: {
                 const enabled = row.enabled && node.enabled
                 if (!enabled && viewer.role !== 'admin') return []
                 const last = repo.lastDeliveryByPath(row.nodeId)
+                const signal = repo.latestSignal(row.nodeId)
                 const connections = [
                     ...(row.mqttUsername === null
                         ? []
@@ -104,6 +105,7 @@ export function createGatewayService(deps: {
                                   via: 'notecard' as const,
                                   lastDeliveryAt: iso(last.notehub),
                                   delay: delaySummary(repo.cellularDelaysSince(row.nodeId, since)),
+                                  ...(signal !== null && { signal }),
                               },
                           ]),
                 ]

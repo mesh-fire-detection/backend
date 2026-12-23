@@ -159,6 +159,27 @@ created automatically. See [setup and failure handling](NOTEHUB.md) and the
 [implementation plan](plans/notecard-ingest.md) for outstanding firmware and
 hardware work.
 
+### Signal strength
+
+Each link on a node's path carries its latest measured strength and when that
+was measured (#72). Nothing is estimated: a link nobody measured has none.
+
+| Link                          | What is measured                                                       |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| Node → gateway, over LoRa     | SNR and RSSI when the gateway heard the node directly; otherwise hops  |
+| Node ↔ neighbour              | SNR, from NeighborInfo                                                 |
+| Notecard gateway → internet   | Bars, RSSI, RSRP, RSRQ and SINR when the Notecard last opened a session |
+| MQTT gateway → internet       | Nothing: Meshtastic does not send it. Only when it last delivered      |
+
+- Every measurement is kept, like all data here; responses give the latest.
+- A Notecard's signal gets one word from its bars, which already take the worst
+  of its power, quality and noise. Cellular, of 4: good from 3, fair at 2, weak
+  at 1. Wi-Fi, of 5: good from 4, fair from 2, weak at 1. LoRa's words stay with
+  the website, which already has them for `/connect`: good from -7 dB SNR, fair
+  from -15 dB, weak below.
+- A Notecard session is not a sign the gateway works: it says nothing about the
+  board that hears the mesh, so it never changes last-heard or delivery times.
+
 ## Sensor metrics
 
 Nodes carry different sensors, so the backend does not define a list of

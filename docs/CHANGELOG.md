@@ -5,6 +5,19 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+Adds a database migration (`0018`, a new table). Rolling back to 0.11.0 by
+redeploying is safe, but first take `_session.qo` out of the Notehub route:
+0.11.0 answers it with 400.
+
+### Added
+
+- **Gateway signal strength** (#72): a Notecard gateway's cellular or Wi-Fi
+  signal (bars, a word, RSSI, RSRP, RSRQ, SINR) and when it was measured, as an
+  optional `signal` on its connection in the node, path and gateway status
+  responses. It comes from Notehub's `_session.qo` events, so **nothing shows
+  until that file is added to the gateway's Notehub route**, after this version
+  is deployed ([NOTEHUB.md](NOTEHUB.md#signal-strength)).
+
 ## 0.11.0 — 2026-12-11
 
 No migrations; rolling back to 0.10.0 by redeploying is safe, but 0.10.0 has

@@ -1,5 +1,5 @@
 import { type NodeRow } from '#src/mesh/nodes/repo'
-import { type NodeConnection, type NodeRole } from '#src/mesh/nodes/schema'
+import { type GatewaySignal, type NodeConnection, type NodeRole } from '#src/mesh/nodes/schema'
 import { MS_PER_MINUTE } from '#src/shared/time'
 
 /**
@@ -23,6 +23,7 @@ export type GatewayLinks = {
     readonly lastNotehubAt: Date | null
     /** Notehub's `transport` on the latest event that carried one. */
     readonly notehubTransport: string | null
+    readonly notecardSignal: GatewaySignal | null
 }
 
 /** What the backend has seen, gathered once per request for every node. */
@@ -106,6 +107,19 @@ function networkOf(transport: string | null): NodeConnection['network'] {
 
 const iso = (at: Date | null): string | null => at?.toISOString() ?? null
 
+/** The Notecard's link, with its signal unless that was measured on another network. */
+function notecardLink(links: GatewayLinks): NodeConnection {
+    const network = networkOf(links.notehubTransport)
+    const signal = links.notecardSignal
+    const applies = signal !== null && (network === null || network === signal.network)
+    return {
+        via: 'notecard',
+        network,
+        lastUsedAt: iso(links.lastNotehubAt),
+        ...(applies && { signal }),
+    }
+}
+
 /**
  * How a node's data reaches the backend, the most recently used first: over
  * the mesh to each gateway that delivered its packets in the window, then, for a
@@ -140,15 +154,7 @@ export function connectionsOf(row: NodeRow, observed: Observed): NodeConnection[
                   },
               ]
             : []),
-        ...(links?.notecard === true
-            ? [
-                  {
-                      via: 'notecard' as const,
-                      network: networkOf(links.notehubTransport),
-                      lastUsedAt: iso(links.lastNotehubAt),
-                  },
-              ]
-            : []),
+        ...(links?.notecard === true ? [notecardLink(links)] : []),
         ...(browserAt === null
             ? []
             : [{ via: 'browser' as const, network: null, lastUsedAt: iso(browserAt) }]),

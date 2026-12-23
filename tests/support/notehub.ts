@@ -78,6 +78,33 @@ export function notehubEvent(
     }
 }
 
+/**
+ * Notehub's event for a Notecard opening a session, shaped like the example in
+ * Blues' event API reference, with the metadata the backend must not keep.
+ */
+export function sessionEvent(h: Harness, fields: Readonly<Record<string, unknown>> = {}) {
+    const at = h.clock().getTime() / 1000
+    return {
+        event: randomUUID(),
+        session: randomUUID(),
+        device: NOTECARD_UID,
+        file: '_session.qo',
+        req: 'session.begin',
+        received: at,
+        when: Math.floor(at),
+        body: { opened: true, why: 'periodic sync' },
+        tower_lat: 46.87,
+        tower_lon: -113.99,
+        rat: 'emtc',
+        bars: 3,
+        rssi: -63,
+        rsrp: -94,
+        rsrq: -11,
+        sinr: 12,
+        ...fields,
+    }
+}
+
 export function deliver(h: Harness, body: unknown, token = NOTEHUB_TOKEN) {
     return h.request('/v1/ingest/notehub', {
         method: 'POST',

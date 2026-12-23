@@ -127,6 +127,13 @@
       "when": 1795038433067,
       "tag": "0017_node_power",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1798047222780,
+      "tag": "0018_gateway_signals",
+      "breakpoints": true
     }
   ]
 }

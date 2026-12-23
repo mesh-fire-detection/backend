@@ -284,6 +284,31 @@ export const notehubSamples = sqliteTable('notehub_samples', {
     receivedAt: timestamp().notNull(),
 })
 
+/**
+ * How well a gateway's Notecard heard its own network, one row each time it
+ * opened a session with Notehub (#72). Kept as history, like link observations.
+ * Not a delivery: a Notecard keeps opening sessions after its board has hung.
+ */
+export const gatewaySignals = sqliteTable(
+    'gateway_signals',
+    {
+        eventId: text().primaryKey(),
+        gatewayId: text()
+            .notNull()
+            .references(() => nodes.id),
+        measuredAt: timestamp().notNull(),
+        receivedAt: timestamp().notNull(),
+        /** Notehub's radio access technology, e.g. `emtc`, `lte` or `wifi-2.4`. */
+        rat: text().notNull(),
+        bars: integer(),
+        rssi: real(),
+        rsrp: real(),
+        rsrq: real(),
+        sinr: real(),
+    },
+    (t) => [index('gateway_signals_gateway_idx').on(t.gatewayId, t.measuredAt)]
+)
+
 export const deviceMetrics = sqliteTable(
     'device_metrics',
     {

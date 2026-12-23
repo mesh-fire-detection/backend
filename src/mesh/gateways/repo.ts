@@ -1,8 +1,10 @@
 import { and, asc, desc, eq, gte, inArray, isNotNull, max, sum } from 'drizzle-orm'
 
+import { toGatewaySignal } from '#src/mesh/gateways/signal'
 import { type GatewayLinks } from '#src/mesh/nodes/roles'
+import { type GatewaySignal } from '#src/mesh/nodes/schema'
 import { type Db } from '#src/shared/db/connection'
-import { events, gateways, notehubEvents, packetsSeen } from '#src/shared/db/schema'
+import { events, gateways, gatewaySignals, notehubEvents, packetsSeen } from '#src/shared/db/schema'
 
 export type GatewayRow = typeof gateways.$inferSelect
 type NewGatewayRow = typeof gateways.$inferInsert
@@ -33,8 +35,21 @@ export function createGatewayRepo(db: Db) {
             .limit(1)
             .get()?.transport ?? null
 
+    /** What the gateway's Notecard last measured of its network; `null` if never. */
+    const latestSignal = (gatewayId: string): GatewaySignal | null => {
+        const row = db
+            .select()
+            .from(gatewaySignals)
+            .where(eq(gatewaySignals.gatewayId, gatewayId))
+            .orderBy(desc(gatewaySignals.measuredAt))
+            .limit(1)
+            .get()
+        return row === undefined ? null : toGatewaySignal(row)
+    }
+
     return {
         lastDeliveryByPath,
+        latestSignal,
 
         /**
          * Seconds from the Notecard capturing each event to the server receiving
@@ -79,6 +94,7 @@ export function createGatewayRepo(db: Db) {
                         lastMqttAt: last.mqtt,
                         lastNotehubAt: last.notehub,
                         notehubTransport: latestTransport(row.nodeId),
+                        notecardSignal: latestSignal(row.nodeId),
                     }
                 })
         },

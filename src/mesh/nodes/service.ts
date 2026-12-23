@@ -253,6 +253,7 @@ export function createNodeService(deps: {
                                 via: kind,
                                 network: known?.network ?? (kind === 'mqtt' ? 'wifi' : null),
                                 lastUsedAt: lastAt.toISOString(),
+                                ...(known?.signal !== undefined && { signal: known.signal }),
                             }
                         })
                         .toSorted((a, b) => b.lastUsedAt.localeCompare(a.lastUsedAt))
