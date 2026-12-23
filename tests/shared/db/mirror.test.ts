@@ -17,9 +17,9 @@ import { eq } from 'drizzle-orm'
 import { expect, onTestFinished, test, vi } from 'vitest'
 
 import { closeDatabase, openDatabase } from '#src/shared/db/connection'
-import { publishRegister } from '#src/shared/db/mirror/git'
+import { publishRegister, withoutGitSettings } from '#src/shared/db/mirror/git'
 import * as mirrorRepo from '#src/shared/db/mirror/repo'
-import { restoreRegister } from '#src/shared/db/mirror/service'
+import { exportRegister, restoreRegister } from '#src/shared/db/mirror/service'
 import { gateways, nodes } from '#src/shared/db/schema'
 
 const cli = path.resolve('src/shared/db/mirror/run.ts')
@@ -28,6 +28,7 @@ const cliArgs = ['--disable-warning=ExperimentalWarning', '--conditions=developm
 function run(...args: string[]) {
     return spawnSync(process.execPath, [...cliArgs, ...args], {
         encoding: 'utf8',
+        env: withoutGitSettings(process.env),
     })
 }
 
@@ -35,6 +36,7 @@ function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', args, {
         cwd,
         encoding: 'utf8',
+        env: withoutGitSettings(process.env),
         stdio: ['ignore', 'pipe', 'pipe'],
     }).trim()
 }
@@ -69,6 +71,30 @@ function setupGit(directory: string): { seed: string; destination: string } {
     git(seed, 'push', destination, 'mirror')
     return { seed, destination }
 }
+
+// `git push` from a linked worktree exports GIT_DIR to the pre-push hook that runs this suite.
+test('leaves the repository named by an inherited GIT_DIR untouched', () => {
+    const scratch = createScratchDirectory()
+    const decoy = path.join(scratch, 'decoy')
+    const decoyGit = path.join(decoy, '.git')
+    // Set before the first Git command, so a regression can only reach the decoy.
+    vi.stubEnv('GIT_DIR', decoyGit)
+    onTestFinished(() => {
+        vi.unstubAllEnvs()
+    })
+    git(scratch, 'init', '--initial-branch=decoy', decoy)
+    const config = readFileSync(path.join(decoyGit, 'config'), 'utf8')
+    const listDecoy = () => new Set(readdirSync(decoyGit, { recursive: true, encoding: 'utf8' }))
+    const entries = listDecoy()
+
+    const { destination } = setupGit(scratch)
+    const published = publishRegister(destination, 'mirror', () => '{}\n')
+
+    expect(readFileSync(path.join(decoyGit, 'config'), 'utf8')).toBe(config)
+    expect(listDecoy()).toEqual(entries)
+    expect(published).toBe(true)
+    expect(git(destination, 'rev-list', '--count', 'mirror')).toBe('2')
+})
 
 // Spawning Git and Node repeatedly under the full Windows suite can take over 30 seconds.
 test('records changes only, excludes sensitive fields, and restores Git data to a new database', () => {
@@ -156,9 +182,9 @@ test('records changes only, excludes sensitive fields, and restores Git data to 
         expect(git(destination, 'rev-parse', 'mirror')).toBe(firstCommit)
 
         db.update(nodes).set({ enabled: false }).where(eq(nodes.id, 'sensor-fixture')).run()
-        expect(run(...exportArgs, '--private-destination').stdout.trim()).toBe(
-            'Node register updated.'
-        )
+        // Called directly to avoid starting Node again: the first export covers how the CLI
+        // reports an update, and the rejected snapshots below cover how it reports a refusal.
+        expect(publishRegister(destination, 'mirror', () => exportRegister(database))).toBe(true)
         expect(git(destination, 'rev-list', '--count', 'mirror')).toBe('3')
         expect(git(destination, 'diff', '--name-only', firstCommit, 'mirror')).toBe(
             'node-register.json'
@@ -167,12 +193,13 @@ test('records changes only, excludes sensitive fields, and restores Git data to 
         const snapshot = path.join(scratch, 'node-register.json')
         writeFileSync(snapshot, git(destination, 'show', 'mirror:node-register.json'))
         const restoredPath = path.join(scratch, 'restored.sqlite')
-        const restoreArgs = ['restore', '--snapshot', snapshot, '--new-database', restoredPath]
-        expect(run(...restoreArgs).stdout.trim()).toBe('Node register restored to a new database.')
+        expect(
+            run('restore', '--snapshot', snapshot, '--new-database', restoredPath).stdout.trim()
+        ).toBe('Node register restored to a new database.')
         const original = readFileSync(restoredPath)
-        const existingTarget = run(...restoreArgs)
-        expect(existingTarget.status).toBe(1)
-        expect(existingTarget.stderr.trim()).toBe('Restore requires an unused database path.')
+        expect(() => {
+            restoreRegister(snapshot, restoredPath)
+        }).toThrow(/^Restore requires an unused database path\.$/)
         expect(readFileSync(restoredPath)).toEqual(original)
 
         // Read only the published main file, without changing its journal mode.
@@ -282,7 +309,9 @@ test('a failed transition out of WAL leaves no published target or staging files
 test('reports a missing Git executable without printing operator paths', () => {
     const scratch = createScratchDirectory()
     const env = Object.fromEntries(
-        Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PATH')
+        Object.entries(withoutGitSettings(process.env)).filter(
+            ([key]) => key.toUpperCase() !== 'PATH'
+        )
     )
     const result = spawnSync(
         process.execPath,
