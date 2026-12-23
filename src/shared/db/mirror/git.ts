@@ -8,11 +8,17 @@ import { errorCode, MirrorError } from '#src/shared/db/mirror/errors'
 
 const SNAPSHOT_FILE = 'node-register.json'
 
-function git(cwd: string, args: readonly string[], input?: string): string {
-    // Ignore ambient Git settings, including URL rewrites and alternate indexes.
-    const env = Object.fromEntries(
-        Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('GIT_'))
+/**
+ * Drops ambient Git settings, including URL rewrites, alternate indexes, and the
+ * GIT_DIR that Git exports to hooks, which would redirect commands to that repository.
+ */
+export function withoutGitSettings(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    return Object.fromEntries(
+        Object.entries(env).filter(([key]) => !key.toUpperCase().startsWith('GIT_'))
     )
+}
+
+function git(cwd: string, args: readonly string[], input?: string): string {
     const result = spawnSync(
         'git',
         [
@@ -31,7 +37,7 @@ function git(cwd: string, args: readonly string[], input?: string): string {
         {
             cwd,
             env: {
-                ...env,
+                ...withoutGitSettings(process.env),
                 GIT_CONFIG_NOSYSTEM: '1',
                 GIT_CONFIG_GLOBAL: path.join(cwd, '.no-gitconfig'),
                 GIT_TERMINAL_PROMPT: '0',
