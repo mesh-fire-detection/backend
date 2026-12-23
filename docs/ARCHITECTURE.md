@@ -491,6 +491,7 @@ See `DEPLOYMENT.md` for the runbook.
 | `EMAIL_FROM`                                 | The sender address, required with `RESEND_API_KEY`                                          |
 | `EMAIL_REPLY_TO`                             | Where replies go; optional                                                                  |
 | `EMAIL_PREVIEW_DIR`                          | Where unsent messages are written (default `tmp/mail`)                                      |
+| `EMAIL_DAILY_LIMIT`                          | Most emails sent in any 24 hours (default 90)                                               |
 | `AUTH_SECRET`                                | Session signing, 32+ characters                                                             |
 | `AUTH_URL`                                   | Public URL of the API                                                                       |
 | `CORS_ORIGIN`                                | The website's origin                                                                        |

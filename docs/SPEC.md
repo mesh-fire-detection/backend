@@ -389,6 +389,15 @@ the system sends notifications as well, the cap is reached sooner.
 
 Rules that follow from this:
 
+- **We stop before Resend does** (#15 Q16, decided December 23, 2026). At most
+  90 messages go out in any 24 hours, set by `EMAIL_DAILY_LIMIT` and counting
+  every kind, since they share one allowance. Any 24 hours rather than a
+  calendar day, because Resend's documentation describes its own limit both
+  ways. At the cap nothing is sent, `/health` reports email as failing, which
+  the Discord alerts watch, and each refusal is counted in the event log. The
+  person asking gets the usual answer and no code, so nothing reveals who has
+  an account; Google sign-in still works. The count is in memory, like the
+  request limits, so a restart starts it again.
 - The backend never silently stops sending. If the provider rejects a message
   because an allowance is exhausted, that is logged as an error and surfaced
   on `/health`, because a sign-in code that never arrives looks like a broken

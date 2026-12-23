@@ -11,15 +11,26 @@ const UNREACHABLE: SendResult = { ok: false, failure: { kind: 'unreachable' } }
 const REJECTED: SendResult = { ok: false, failure: { kind: 'rejected', status: 422 } }
 const QUOTA: SendResult = { ok: false, failure: { kind: 'rejected', status: 429 } }
 
-function setup(configured = true) {
+const HOUR_MS = 60 * 60_000
+
+function setup(configured = true, dailyLimit = 90) {
     const email = createFakeEmail()
+    let now = Date.parse('2026-12-23T20:00:00.000Z')
+    const failures: string[] = []
     const service = createEmailService({
         sender: email.sender,
         configured,
+        dailyLimit,
+        clock: () => new Date(now),
         logger: createLogger('silent'),
-        onFailure: () => {},
+        onFailure: (template, reason) => {
+            failures.push(`${template} ${reason}`)
+        },
     })
-    return { email, service }
+    const advance = (ms: number) => {
+        now += ms
+    }
+    return { email, service, failures, advance }
 }
 
 describe('email service', () => {
@@ -70,6 +81,67 @@ describe('email service', () => {
         await service.send(MESSAGE)
 
         expect(email.attempts()).toBe(1)
+    })
+})
+
+describe('daily cap', () => {
+    const CAPPED: SendResult = { ok: false, failure: { kind: 'capped' } }
+
+    it('sends up to the cap, then refuses without asking the provider', async () => {
+        const { email, service, failures } = setup(true, 2)
+
+        await service.send(MESSAGE)
+        expect(service.state()).toBe('ok')
+        await service.send(MESSAGE)
+        expect(service.state()).toBe('failing')
+
+        expect(await service.send(MESSAGE)).toEqual(CAPPED)
+        expect(email.attempts()).toBe(2)
+        expect(failures).toEqual(['sign-in-code capped'])
+    })
+
+    it('counts any 24 hours, so midnight does not start it again', async () => {
+        const { service, advance } = setup(true, 2)
+        await service.send(MESSAGE)
+        advance(6 * HOUR_MS)
+        await service.send(MESSAGE)
+
+        expect(await service.send(MESSAGE)).toEqual(CAPPED)
+        advance(18 * HOUR_MS - 1)
+        expect(await service.send(MESSAGE)).toEqual(CAPPED)
+        advance(1)
+
+        expect(service.state()).toBe('ok')
+        expect(await service.send(MESSAGE)).toMatchObject({ ok: true })
+        expect(await service.send(MESSAGE)).toEqual(CAPPED)
+    })
+
+    it('holds when requests arrive together', async () => {
+        const { email, service } = setup(true, 3)
+
+        const results = await Promise.all(Array.from({ length: 5 }, () => service.send(MESSAGE)))
+
+        expect(results.filter((result) => result.ok)).toHaveLength(3)
+        expect(email.attempts()).toBe(3)
+    })
+
+    it('counts a retried message once', async () => {
+        const { email, service } = setup(true, 2)
+        email.willReturn(UNREACHABLE)
+
+        await service.send(MESSAGE)
+        await service.send(MESSAGE)
+
+        expect(email.attempts()).toBe(3)
+    })
+
+    it('does not limit messages only written for development', async () => {
+        const { service } = setup(false, 1)
+
+        await service.send(MESSAGE)
+
+        expect(await service.send(MESSAGE)).toMatchObject({ ok: true })
+        expect(service.state()).toBe('disabled')
     })
 })
 

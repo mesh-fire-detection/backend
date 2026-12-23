@@ -60,6 +60,31 @@ describe('GET /health', () => {
         expect(await response.json()).toMatchObject({ status: 'ok', email: 'disabled' })
     })
 
+    it('fails with 503 at the daily email cap, and logs what was refused', async () => {
+        const h = createHarness({ emailDailyLimit: 1 })
+        const message = {
+            template: 'sign-in-code',
+            to: 'ranger@example.org',
+            subject: 'code',
+            text: 'code',
+        } as const
+        await h.services.email.send(message)
+        await h.services.email.send(message)
+
+        const response = await h.request('/health')
+
+        expect(response.status).toBe(503)
+        expect(await response.json()).toMatchObject({ status: 'failing', email: 'failing' })
+        h.services.events.maintain(h.clock())
+        expect(h.services.events.list({ after: 0, limit: 100 })).toContainEqual(
+            expect.objectContaining({
+                type: 'email.failed',
+                count: 1,
+                details: expect.objectContaining({ template: 'sign-in-code', reason: 'capped' }),
+            })
+        )
+    })
+
     it('fails with 503 once sending has failed repeatedly', async () => {
         const h = createHarness()
         h.email.willReturn(

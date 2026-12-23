@@ -74,8 +74,8 @@ export function eventHooks(events: EventLog) {
                 details: { via },
             })
         },
-        onEmailFailure: (template: string) => {
-            events.count('email.failed', { details: { template } })
+        onEmailFailure: (template: string, reason: string) => {
+            events.count('email.failed', { details: { template, reason } })
         },
         onServerFailure: (failure: ServerFailure) => {
             events.count('http.failed', { details: failure })

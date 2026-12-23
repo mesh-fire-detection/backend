@@ -5,6 +5,13 @@ Notable changes to the backend, by release. How releases are cut is in
 
 ## Unreleased
 
+### Added
+
+- **A daily cap on email** (#15 Q16): at most 90 messages in any 24 hours, below
+  Resend's free limit of 100. `/health` answers 503 while the cap is reached, and
+  `email.failed` events now say why. Set `EMAIL_DAILY_LIMIT` to change it, for
+  example on a paid plan; no change is needed to deploy.
+
 ## 0.11.0 — 2026-12-11
 
 No migrations; rolling back to 0.10.0 by redeploying is safe, but 0.10.0 has

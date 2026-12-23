@@ -1,6 +1,10 @@
 import { type PreviewStore, createPreviewStore } from '#src/shared/email/preview'
 import { createResendSender } from '#src/shared/email/resend'
-import { createEmailService, type EmailService } from '#src/shared/email/service'
+import {
+    createEmailService,
+    type EmailService,
+    type EmailServiceDeps,
+} from '#src/shared/email/service'
 import { type Logger } from '#src/shared/logger'
 import { type Clock } from '#src/shared/time'
 
@@ -9,6 +13,7 @@ export type EmailConfig = {
     readonly from: string | undefined
     readonly replyTo: string | undefined
     readonly previewDir: string
+    readonly dailyLimit: number
 }
 
 export type Email = {
@@ -28,20 +33,15 @@ export function createEmail(deps: {
     readonly config: EmailConfig
     readonly logger: Logger
     readonly clock: Clock
-    /** Told the template of every message that could not be sent. */
-    readonly onFailure: (template: string) => void
+    readonly onFailure: EmailServiceDeps['onFailure']
 }): Email {
     const { config, logger, clock, onFailure } = deps
+    const shared = { dailyLimit: config.dailyLimit, clock, logger, onFailure }
 
     if (config.apiKey === undefined || config.from === undefined) {
         const preview = createPreviewStore(config.previewDir, clock)
         return {
-            service: createEmailService({
-                sender: preview.sender,
-                configured: false,
-                logger,
-                onFailure,
-            }),
+            service: createEmailService({ sender: preview.sender, configured: false, ...shared }),
             preview,
         }
     }
@@ -52,7 +52,7 @@ export function createEmail(deps: {
         replyTo: config.replyTo,
     })
     return {
-        service: createEmailService({ sender, configured: true, logger, onFailure }),
+        service: createEmailService({ sender, configured: true, ...shared }),
         preview: undefined,
     }
 }
