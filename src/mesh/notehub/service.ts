@@ -147,6 +147,7 @@ export function createNotehubService(deps: {
                 throw new DomainError('unavailable', 'Notehub ingest is disabled')
             const key = channelKey
             const receivedAt = clock()
+            const hasPackets = events.some((event) => event.file === 'mesh.qos')
             const readings: AcceptedReading[] = []
             let inserted = 0
             let duplicates = 0
@@ -283,11 +284,10 @@ export function createNotehubService(deps: {
                         })
                     }
                     // A session proves the Notecard is up, not the board that hears the mesh.
-                    if (events.some((event) => event.file === 'mesh.qos')) {
-                        ingest.gatewayDelivered(gatewayId, receivedAt)
-                    }
+                    if (hasPackets) ingest.gatewayDelivered(gatewayId, receivedAt)
                 })
-                storageFailed = false
+                // Nor does storing one show that packets can be stored again.
+                if (hasPackets) storageFailed = false
             } catch (error) {
                 if (error instanceof DomainError) {
                     logger.warn({ gatewayId, reason: error.kind }, 'Notehub delivery rejected')

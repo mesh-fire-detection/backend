@@ -73,6 +73,23 @@ describe('the signal a Notecard opened its session with', () => {
         expect(h.services.notehub.health()).toEqual({ status: 'waiting', lastReceivedAt: null })
     })
 
+    it('does not clear a packet storage failure, which only a stored packet does', async () => {
+        const h = notehubHarness()
+        await accepted(h, notehubEvent(h))
+        h.db.$client.exec(
+            "CREATE TRIGGER reject_notehub BEFORE INSERT ON notehub_events BEGIN SELECT RAISE(ABORT, 'test failure'); END"
+        )
+        const failed = await deliver(h, notehubEvent(h, { id: 2 }))
+        expect(failed.status).toBe(503)
+
+        await accepted(h, sessionEvent(h))
+        expect(h.services.notehub.health().status).toBe('failing')
+
+        h.db.$client.exec('DROP TRIGGER reject_notehub')
+        await accepted(h, [sessionEvent(h), notehubEvent(h, { id: 2 })])
+        expect(h.services.notehub.health().status).toBe('ok')
+    })
+
     it('keeps every session, once each, and shows the newest by when it was measured', async () => {
         const h = notehubHarness()
         const older = sessionEvent(h, { bars: 1 })

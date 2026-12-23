@@ -144,7 +144,8 @@ The following decisions were approved on October 23, 2026:
   delivery is the record of those.
   Database failures return a retryable 503. Store before evaluating alerts.
 - Keep event IDs and content hashes permanently. Reuse of an event ID with
-  changed content returns 409. For timestamped telemetry, fingerprint the
+  changed content returns 409, except a session event, whose first reading is
+  kept. For timestamped telemetry, fingerprint the
   sender, packet ID, and original decrypted Data bytes, retaining that identity
   indefinitely across Notehub and newly decoded MQTT traffic. Same sender and
   packet ID with changed content inside MQTT's 24-hour window returns 409 on

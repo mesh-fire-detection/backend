@@ -231,6 +231,8 @@ route and credential, with the same Notecard check, and keeps from it:
 - A session with no readings (closing, or over satellite), or without a time or
   a radio technology, is answered 200 and stores nothing. Session events are not
   counted in `inserted`, `duplicates` or `rejected`.
+- A session event sent again keeps the first reading, even if the second differs.
+  Answering 409, as for packets, would refuse any packets in the same delivery.
 - Wi-Fi names, cell IDs and tower locations on the event are not stored.
 
 Blues does not charge event credits for `_session.qo` events
