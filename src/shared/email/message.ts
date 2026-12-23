@@ -20,6 +20,8 @@ export type SendFailure =
     | { readonly kind: 'rejected'; readonly status: number }
     /** The request never completed: a network error, or our timeout. */
     | { readonly kind: 'unreachable' }
+    /** Never handed to the provider: our own daily cap is reached. */
+    | { readonly kind: 'capped' }
 
 export type SendResult =
     | { readonly ok: true; readonly id: string }
@@ -36,11 +38,22 @@ export type EmailSender = {
 
 /**
  * How sending looks from outside: `disabled` when no provider is configured,
- * `failing` after repeated failures. A sign-in code that never arrives is
+ * `failing` after repeated failures or at our daily cap. A sign-in code that never arrives is
  * indistinguishable from a broken login, so this is reported on /health rather
  * than left in the logs.
  */
 export type EmailState = 'ok' | 'failing' | 'disabled'
 
-export const describeFailure = (failure: SendFailure): string =>
-    failure.kind === 'rejected' ? `rejected with ${failure.status}` : 'provider unreachable'
+export function describeFailure(failure: SendFailure): string {
+    switch (failure.kind) {
+        case 'rejected': {
+            return `rejected with ${failure.status}`
+        }
+        case 'unreachable': {
+            return 'provider unreachable'
+        }
+        case 'capped': {
+            return 'daily cap reached'
+        }
+    }
+}

@@ -45,6 +45,8 @@ type HarnessOptions = {
     readonly devConsole?: boolean | undefined
     /** False stands in for a deployment with no provider key, as /health reports it. */
     readonly emailConfigured?: boolean | undefined
+    /** Emails allowed in 24 hours, for reaching the cap without sending dozens. */
+    readonly emailDailyLimit?: number | undefined
     /** Supplied when a test wants /dev/mail, which the app mounts only with one. */
     readonly emailPreview?: PreviewStore | undefined
     /** Turns on Google sign-in with a test client; tests fake Google's token endpoint. */
@@ -59,6 +61,7 @@ export function createHarness({
     devConsole,
     notehubChannelKey,
     emailConfigured = true,
+    emailDailyLimit = 90,
     emailPreview,
     google = false,
     joining,
@@ -86,6 +89,8 @@ export function createHarness({
     const emailService = createEmailService({
         sender: fakeEmail.sender,
         configured: emailConfigured,
+        dailyLimit: emailDailyLimit,
+        clock,
         logger,
         onFailure: eventHooks(events).onEmailFailure,
     })

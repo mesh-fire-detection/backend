@@ -26,6 +26,8 @@ describe('what the logs may contain', () => {
         const service = createEmailService({
             sender: email.sender,
             configured: true,
+            dailyLimit: 90,
+            clock: () => new Date(),
             logger,
             onFailure: () => {},
         })
@@ -45,6 +47,8 @@ describe('what the logs may contain', () => {
         const service = createEmailService({
             sender: email.sender,
             configured: true,
+            dailyLimit: 90,
+            clock: () => new Date(),
             logger,
             onFailure: () => {},
         })

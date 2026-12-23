@@ -33,6 +33,7 @@ export function createRuntime(deps: {
             from: env.EMAIL_FROM,
             replyTo: env.EMAIL_REPLY_TO,
             previewDir: env.EMAIL_PREVIEW_DIR,
+            dailyLimit: env.EMAIL_DAILY_LIMIT,
         },
         logger,
         clock,

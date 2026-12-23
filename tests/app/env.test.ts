@@ -31,6 +31,7 @@ describe('parseEnv', () => {
             EMAIL_FROM: undefined,
             EMAIL_REPLY_TO: undefined,
             EMAIL_PREVIEW_DIR: 'tmp/mail',
+            EMAIL_DAILY_LIMIT: 90,
             GOOGLE_CLIENT_ID: undefined,
             GOOGLE_CLIENT_SECRET: undefined,
             STATUS_LATE_MIN: 75,

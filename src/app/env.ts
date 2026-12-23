@@ -57,6 +57,8 @@ const EnvSchema = z
         /** Where replies should go. People reply to automated mail regardless. */
         EMAIL_REPLY_TO: optionalText,
         EMAIL_PREVIEW_DIR: z.string().min(1).default('tmp/mail'),
+        /** Most emails sent in any 24 hours. Resend's free tier refuses past 100. */
+        EMAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(90),
 
         AUTH_SECRET: z.string().min(32, 'AUTH_SECRET must be at least 32 characters'),
         /** Public URL of this API, e.g. https://api.meshfiredetection.org */
