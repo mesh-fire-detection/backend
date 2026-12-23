@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { MqttStateSchema } from '#src/health/schema'
-import { NodeIdSchema, IsoTimestampSchema } from '#src/mesh/nodes/schema'
+import { GatewaySignalSchema, NodeIdSchema, IsoTimestampSchema } from '#src/mesh/nodes/schema'
 
 /** Must match the gateway's username in Mosquitto's password file. */
 const MqttUsernameSchema = z
@@ -73,6 +73,8 @@ const GatewayConnectionSchema = z.object({
             count: z.number().int().min(1),
         })
         .nullable(),
+    /** For `notecard`, once measured: its network when it last opened a session. */
+    signal: GatewaySignalSchema.optional(),
 })
 
 const GatewayStatusSchema = z.object({

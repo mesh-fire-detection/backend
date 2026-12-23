@@ -275,6 +275,11 @@ Indexed on (`fromNodeNum`, `packetId`, `receivedAt`); not unique (see ingest).
 `rssi` (nullable). The feed uses the newest observation per unordered pair,
 with RSSI from the newest observation that had one.
 
+**gateway_signals**: a Notecard gateway's own network signal, one row each time
+it opened a session with Notehub: `eventId` (primary key), `gatewayId`,
+`measuredAt`, `receivedAt`, `rat`, and nullable `bars`, `rssi`, `rsrp`, `rsrq`,
+`sinr`. All are kept; responses use the newest.
+
 **alert_rules**: `id`, `ownerId`, `nodeId` (null means all nodes),
 `metric`, `comparison` (`above` or `below`), `threshold`, `durationS`,
 `cooldownS`, `enabled`, `deletedAt` (soft delete), timestamps.
@@ -352,9 +357,9 @@ single resources return `{ <item>: {...} }`.
 | GET           | `/v1/me/sign-in-methods`                   | `{ methods: [{ kind, removable }] }`, kind `code` or `google`; the emailed code is always there and never removable                                                                                           |
 | DELETE        | `/v1/me/sign-in-methods/google`            | Unlinks Google; 404 if it was not linked. Linking is Better Auth's `POST /v1/auth/link-social`, same address only                                                                                             |
 | GET           | `/v1/nodes`                                | Every visible node, each with `mine`, `roles`, `connections` and `expected`; `details` only on your own                                                                                                       |
-| GET           | `/v1/nodes/:id/path`                       | How the node's packets reach the server (gateway, hops, signal when heard directly, which of the gateway's links it took and when) and the nodes around it, from the last 30 days                             |
+| GET           | `/v1/nodes/:id/path`                       | How the node's packets reach the server (gateway, hops, signal when heard directly, which of the gateway's links it took, when, and a Notecard's own signal) and the nodes around it, from the last 30 days                             |
 | GET, PATCH    | `/v1/nodes/:id`                            | View; edit if you are on it (mesh ID and enabling are admin-only; firmware is not editable)                                                                                                                   |
-| GET           | `/v1/gateways/status`                      | Each gateway's paths (MQTT, Notecard), when each last delivered, how long cellular delivery took over 24 hours, refusals in the last 24 hours, and the MQTT broker's state; disabled gateways for admins only |
+| GET           | `/v1/gateways/status`                      | Each gateway's paths (MQTT, Notecard), when each last delivered, how long cellular delivery took over 24 hours, a Notecard's signal, refusals in the last 24 hours, and the MQTT broker's state; disabled gateways for admins only |
 | GET, POST     | `/v1/me/nodes`                             | Nodes you are on; `{ nodes: [{ nodeNum, name?, hardware?, firmware?, hardwareId?, type? }] }` registers or joins each                                                                                         |
 
 **Admin**

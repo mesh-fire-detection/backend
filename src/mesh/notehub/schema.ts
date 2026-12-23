@@ -17,15 +17,41 @@ const EnvelopeListSchema = z.array(EnvelopeSchema).min(1).max(MAX_ENVELOPES_PER_
 /** A gateway's queue packed into one Note: one Notehub event for many packets (#81). */
 const BodyV2Schema = z.object({ version: z.literal(2), envelopes: EnvelopeListSchema }).strict()
 
-const EventSchema = z.object({
+const DeviceSchema = z.string().regex(/^dev:\d{15}$/)
+const EpochSecondsSchema = z.number().positive().max(253_402_300_799)
+
+const PacketEventSchema = z.object({
     event: z.uuid(),
-    device: z.string().regex(/^dev:\d{15}$/),
+    device: DeviceSchema,
     file: z.literal('mesh.qos'),
-    when: z.number().positive().max(253_402_300_799),
+    when: EpochSecondsSchema,
     body: z.discriminatedUnion('version', [BodyV1Schema, BodyV2Schema]),
     /** Notehub's metadata on how the Notecard connected; kept, never trusted for identity. */
     transport: z.string().max(80).optional(),
 })
+
+/**
+ * Notehub's own event when a Notecard opens or closes a session. Opening one is
+ * the only time signal readings arrive: `mesh.qos` events carry none (#72).
+ * Closing one, and any satellite session, has none either, so all are optional.
+ * Its Wi-Fi name, cell ID and location are left out here, and so never stored.
+ */
+const SessionEventSchema = z.object({
+    event: z.uuid(),
+    device: DeviceSchema,
+    file: z.literal('_session.qo'),
+    /** When Notehub received it, by Notehub's clock. */
+    received: EpochSecondsSchema.nullish(),
+    rat: z.string().max(40).nullish(),
+    bars: z.number().int().min(0).max(5).nullish(),
+    rssi: z.number().nullish(),
+    rsrp: z.number().nullish(),
+    rsrq: z.number().nullish(),
+    sinr: z.number().nullish(),
+})
+export type SessionEvent = z.infer<typeof SessionEventSchema>
+
+const EventSchema = z.discriminatedUnion('file', [PacketEventSchema, SessionEventSchema])
 
 export const NotehubRequestSchema = z
     .union([EventSchema, z.array(EventSchema).min(1).max(16)])

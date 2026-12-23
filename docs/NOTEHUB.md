@@ -47,7 +47,10 @@ key can still permit sender impersonation, as described in SPEC.
 5. Configure the Notecard's Notehub project using the Blues provisioning
    procedure. In Notehub, create a General HTTP/HTTPS route to
    `https://api.meshfiredetection.org/v1/ingest/notehub`. Route only `mesh.qos`
-   notes from this gateway, using a fleet restricted to its Notecard. Keep the
+   and `_session.qo` from this gateway, using a fleet restricted to its Notecard.
+   `_session.qo` carries the signal (see [Signal strength](#signal-strength));
+   add it only once the backend running is one that accepts it, since an older
+   one answers 400. Keep the
    full event JSON with **No Transformation**, which also carries Notehub's
    `transport`, the network the Notecard used. The backend keeps it per event to
    show cellular, Wi-Fi or satellite on the gateway's connections. Do not use Body Only, Payload
@@ -206,6 +209,37 @@ Four clocks touch a packet, and each is kept for what it can prove:
   timestamp above. Source/receipt metadata and eligibility are stored internally;
   no public map or history response fields are added in this change.
 
+## Signal strength
+
+Notehub puts signal readings only on its own `_session.qo` event for a session
+opening, never on `mesh.qos` events. The backend accepts that file on the same
+route and credential, with the same Notecard check, and keeps from it:
+
+| Field                          | Meaning                                                      |
+| ------------------------------ | ------------------------------------------------------------ |
+| `received`                     | When Notehub received it; never later than backend receipt   |
+| `rat`                          | Radio technology: `emtc`, `lte`, `nbiot`, `gsm`, `wifi-2.4`… |
+| `bars`                         | 1–4 on cellular, 1–5 on Wi-Fi; 0 means no reading            |
+| `rssi`, `rsrp`, `rsrq`, `sinr` | dBm, dBm, dB and dB; Wi-Fi has no `rsrp` or `rsrq`           |
+
+- The reading is from when the session opened, so on a Notecard that stays
+  connected it can be much older than the latest delivery. Responses give its
+  own time as `at`.
+- A session is not a delivery. It does not mark the gateway as heard, move its
+  last delivery, or change `/health`: a Notecard keeps opening sessions after
+  the board beside it has hung.
+- A session with no readings (closing, or over satellite), or without a time or
+  a radio technology, is answered 200 and stores nothing. Session events are not
+  counted in `inserted`, `duplicates` or `rejected`.
+- A session event sent again keeps the first reading, even if the second differs.
+  Answering 409, as for packets, would refuse any packets in the same delivery.
+- Wi-Fi names, cell IDs and tower locations on the event are not stored.
+
+Blues does not charge event credits for `_session.qo` events
+([system Notefiles](https://dev.blues.io/api-reference/system-notefiles/)).
+These field names come from that documentation; confirm them against the first
+real event from the gateway.
+
 ## Responses, retries, and duplicates
 
 Successful delivery returns HTTP 200 after the database transaction commits:
@@ -298,4 +332,6 @@ and backend restart. Do not equate synthetic fixtures with hardware evidence.
 - [Blues HTTP/HTTPS routing](https://dev.blues.io/guides-and-tutorials/routing-data-to-cloud/general-http-https/)
 - [Notehub route Secrets and transformations](https://dev.blues.io/notehub/notehub-walkthrough/)
 - [Notehub event fields](https://dev.blues.io/api-reference/notehub-api/event-api/)
+- [Session events](https://dev.blues.io/api-reference/system-notefiles/) and
+  [how bars are worked out](https://dev.blues.io/support/diagnosing-cellular-connectivity-issues/)
 - [Notecard secure queues and payload limits](https://dev.blues.io/notecard/notecard-walkthrough/essential-requests/)

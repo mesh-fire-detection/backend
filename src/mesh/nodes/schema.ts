@@ -144,12 +144,34 @@ const NodeExpectedSchema = z.object({
 })
 export type NodeExpected = z.infer<typeof NodeExpectedSchema>
 
+/**
+ * How well a gateway's Notecard heard its network when it last opened a session
+ * with Notehub, which can be long before its latest delivery: `at` says when.
+ * dBm for `rssi` and `rsrp`, dB for `rsrq` and `sinr`; null when not reported.
+ */
+export const GatewaySignalSchema = z.object({
+    network: z.enum(['wifi', 'cellular']),
+    /** As Notehub names it, e.g. `emtc`, `lte` or `wifi-2.4`. */
+    technology: z.string(),
+    quality: z.enum(['good', 'fair', 'weak']).nullable(),
+    bars: z.number().int().min(1).nullable(),
+    maxBars: z.number().int(),
+    rssi: z.number().nullable(),
+    rsrp: z.number().nullable(),
+    rsrq: z.number().nullable(),
+    sinr: z.number().nullable(),
+    at: IsoTimestampSchema,
+})
+export type GatewaySignal = z.infer<typeof GatewaySignalSchema>
+
 const NodeConnectionSchema = z.object({
     via: z.enum(['mesh', 'mqtt', 'notecard', 'browser']),
     network: z.enum(['wifi', 'cellular', 'satellite']).nullable(),
     lastUsedAt: IsoTimestampSchema.nullable(),
     /** For `mesh`: the gateway that delivered the node's packets. */
     gatewayId: NodeIdSchema.optional(),
+    /** For `notecard`, once measured. MQTT gateways do not report their Wi-Fi signal. */
+    signal: GatewaySignalSchema.optional(),
 })
 export type NodeConnection = z.infer<typeof NodeConnectionSchema>
 export type NodeStatus = z.infer<typeof NodeStatusSchema>

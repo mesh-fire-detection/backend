@@ -1,7 +1,14 @@
 import { and, desc, eq, gt, isNotNull } from 'drizzle-orm'
 
 import { type Db } from '#src/shared/db/connection'
-import { nodes, gateways, notehubEvents, notehubSamples, packetsSeen } from '#src/shared/db/schema'
+import {
+    nodes,
+    gateways,
+    gatewaySignals,
+    notehubEvents,
+    notehubSamples,
+    packetsSeen,
+} from '#src/shared/db/schema'
 
 export function createNotehubRepo(db: Db) {
     return {
@@ -10,6 +17,10 @@ export function createNotehubRepo(db: Db) {
         },
         insertEvent(row: typeof notehubEvents.$inferInsert): void {
             db.insert(notehubEvents).values(row).run()
+        },
+        /** Once per event: Notehub may send the same one again. */
+        insertSignal(row: typeof gatewaySignals.$inferInsert): void {
+            db.insert(gatewaySignals).values(row).onConflictDoNothing().run()
         },
         insertSample(sourceHash: string, receivedAt: Date): void {
             db.insert(notehubSamples).values({ sourceHash, receivedAt }).onConflictDoNothing().run()

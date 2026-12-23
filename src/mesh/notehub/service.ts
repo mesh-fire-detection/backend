@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 import { type EventLog } from '#src/health/events/service'
 import { type GatewayRepo } from '#src/mesh/gateways/repo'
+import { signalReadings } from '#src/mesh/gateways/signal'
 import { decodeEnvelope } from '#src/mesh/ingest/decode'
 import {
     type AcceptedReading,
@@ -10,7 +11,7 @@ import {
 } from '#src/mesh/ingest/service'
 import { type NodeRepo } from '#src/mesh/nodes/repo'
 import { type NotehubRepo } from '#src/mesh/notehub/repo'
-import { type NotehubEvents, type NotehubHealth } from '#src/mesh/notehub/schema'
+import { type NotehubEvents, type NotehubHealth, type SessionEvent } from '#src/mesh/notehub/schema'
 import { DomainError } from '#src/shared/errors'
 import { type Logger } from '#src/shared/logger'
 import { type Clock } from '#src/shared/time'
@@ -116,6 +117,15 @@ export function createNotehubService(deps: {
         })
     }
 
+    /** Keep the signal a session opened with; a session without one stores nothing. */
+    const storeSignal = (gatewayId: string, event: SessionEvent, receivedAt: Date) => {
+        const readings = signalReadings(event)
+        if (readings === undefined) return
+        const { at, ...signal } = readings
+        const measuredAt = new Date(Math.min(at.getTime(), receivedAt.getTime()))
+        repo.insertSignal({ eventId: event.event, gatewayId, measuredAt, receivedAt, ...signal })
+    }
+
     return {
         authenticate(authorization: string | undefined): string {
             const token = /^Bearer ([\w-]{43,128})$/.exec(authorization ?? '')?.[1]
@@ -137,10 +147,50 @@ export function createNotehubService(deps: {
                 throw new DomainError('unavailable', 'Notehub ingest is disabled')
             const key = channelKey
             const receivedAt = clock()
+            const hasPackets = events.some((event) => event.file === 'mesh.qos')
             const readings: AcceptedReading[] = []
             let inserted = 0
             let duplicates = 0
             let rejected = 0
+
+            /** Store one packet; returns whether it was new. */
+            const storeOne = (packet: Packet, capturedAt: Date) => {
+                const sender = enabledSender(packet)
+                const sourceTime = packet.sourceTime ?? 0
+                const recordedAt = heardAt(packet.heardTime, capturedAt, receivedAt)
+                const sourceHash = sourceTime > 0 ? packet.sourceHash : undefined
+                const recentPacket = repo.recentPacket(
+                    packet.fromNodeNum,
+                    packet.packetId,
+                    new Date(receivedAt.getTime() - DEDUPE_WINDOW_MS)
+                )
+                if (
+                    recentPacket?.sourceHash !== null &&
+                    recentPacket?.sourceHash !== undefined &&
+                    recentPacket.sourceHash !== packet.sourceHash
+                ) {
+                    throw new DomainError('conflict', 'Packet ID was reused with different content')
+                }
+                const alreadyStored = sourceHash !== undefined && repo.hasSourceHash(sourceHash)
+                const liveEligible =
+                    receivedAt.getTime() - recordedAt.getTime() <= LIVE_WINDOW_MS &&
+                    (sender.lastHeardAt === null || recordedAt >= sender.lastHeardAt)
+                const stored = alreadyStored
+                    ? undefined
+                    : ingest.store(packet, receivedAt, { recordedAt, liveEligible })
+                if (
+                    stored !== undefined &&
+                    !stored.outcome.accepted &&
+                    stored.outcome.reason !== 'duplicate'
+                ) {
+                    throw new DomainError('forbidden', 'Sender or gateway is not enabled')
+                }
+                if (sourceHash !== undefined) repo.insertSample(sourceHash, receivedAt)
+                if (stored?.outcome.accepted !== true) return false
+                readings.push(...stored.readings)
+                return true
+            }
+
             try {
                 transact(() => {
                     const { gateway, node: gatewayNode } = gatewayFor(gatewayId)
@@ -148,51 +198,13 @@ export function createNotehubService(deps: {
                     const decode = (envelope: string) =>
                         decodeTelemetry(envelope, key, gatewayNode.nodeNum)
 
-                    /** Store one packet; returns whether it was new. */
-                    const storeOne = (packet: Packet, capturedAt: Date) => {
-                        const sender = enabledSender(packet)
-                        const sourceTime = packet.sourceTime ?? 0
-                        const recordedAt = heardAt(packet.heardTime, capturedAt, receivedAt)
-                        const sourceHash = sourceTime > 0 ? packet.sourceHash : undefined
-                        const recentPacket = repo.recentPacket(
-                            packet.fromNodeNum,
-                            packet.packetId,
-                            new Date(receivedAt.getTime() - DEDUPE_WINDOW_MS)
-                        )
-                        if (
-                            recentPacket?.sourceHash !== null &&
-                            recentPacket?.sourceHash !== undefined &&
-                            recentPacket.sourceHash !== packet.sourceHash
-                        ) {
-                            throw new DomainError(
-                                'conflict',
-                                'Packet ID was reused with different content'
-                            )
-                        }
-                        const alreadyStored =
-                            sourceHash !== undefined && repo.hasSourceHash(sourceHash)
-                        const liveEligible =
-                            receivedAt.getTime() - recordedAt.getTime() <= LIVE_WINDOW_MS &&
-                            (sender.lastHeardAt === null || recordedAt >= sender.lastHeardAt)
-                        const stored = alreadyStored
-                            ? undefined
-                            : ingest.store(packet, receivedAt, { recordedAt, liveEligible })
-                        if (
-                            stored !== undefined &&
-                            !stored.outcome.accepted &&
-                            stored.outcome.reason !== 'duplicate'
-                        ) {
-                            throw new DomainError('forbidden', 'Sender or gateway is not enabled')
-                        }
-                        if (sourceHash !== undefined) repo.insertSample(sourceHash, receivedAt)
-                        if (stored?.outcome.accepted !== true) return false
-                        readings.push(...stored.readings)
-                        return true
-                    }
-
                     for (const event of events) {
                         if (event.device !== gateway.notecardUid) {
                             throw new DomainError('forbidden', 'Notecard does not match credential')
+                        }
+                        if (event.file === '_session.qo') {
+                            storeSignal(gatewayId, event, receivedAt)
+                            continue
                         }
                         const capturedAt = new Date(event.when * 1000)
                         if (capturedAt.getTime() > receivedAt.getTime() + CLOCK_SKEW_MS) {
@@ -271,9 +283,11 @@ export function createNotehubService(deps: {
                             transport: event.transport ?? null,
                         })
                     }
-                    ingest.gatewayDelivered(gatewayId, receivedAt)
+                    // A session proves the Notecard is up, not the board that hears the mesh.
+                    if (hasPackets) ingest.gatewayDelivered(gatewayId, receivedAt)
                 })
-                storageFailed = false
+                // Nor does storing one show that packets can be stored again.
+                if (hasPackets) storageFailed = false
             } catch (error) {
                 if (error instanceof DomainError) {
                     logger.warn({ gatewayId, reason: error.kind }, 'Notehub delivery rejected')
